@@ -1,120 +1,122 @@
+"""SAHI sliced-inference baseline: person boxes on a video (no keypoints)."""
+
+from __future__ import annotations
+
 import argparse
+import sys
 from pathlib import Path
+from typing import Any
 
 import cv2
 from sahi import AutoDetectionModel
 from sahi.predict import get_sliced_prediction
-from sahi.utils.yolov8 import download_yolov8s_model
-
 from ultralytics.utils.files import increment_path
 
+from tilepose import cli, tiling, video
+from tilepose.device import resolve_device
+from tilepose.render import draw_labeled_boxes
 
-def run(weights='yolov8n-pose.pt', source='test.mp4', view_img=False, save_img=False, exist_ok=False):
-    """
-    Run pose detection on a video using YOLOv8 and SAHI.
+
+def extract_boxes(predictions: list[Any]) -> tuple[list[tuple[float, float, float, float]], list[str]]:
+    """Read boxes and class names from SAHI object predictions.
 
     Args:
-        weights (str): Model weights path.
-        source (str): Video file path.
-        view_img (bool): Show results.
-        save_img (bool): Save results.
-        exist_ok (bool): Overwrite existing files.
+        predictions: ``PredictionResult.object_prediction_list``.
+
+    Returns:
+        ``(boxes, labels)`` with ``xyxy`` boxes in frame coordinates.
     """
+    boxes = [(p.bbox.minx, p.bbox.miny, p.bbox.maxx, p.bbox.maxy) for p in predictions]
+    labels = [str(p.category.name) for p in predictions]
+    return boxes, labels
 
-    # Check source path
+
+def run(weights: str, source: str, device: str, slice_size: int, overlap: float, conf: float,
+        start_frame: int = 0, max_frames: int | None = None, view_img: bool = False,
+        save_img: bool = False, exist_ok: bool = False) -> int:
+    """Run SAHI sliced inference on a video.
+
+    Args:
+        weights: Ultralytics weights (a pose or detection model; only the boxes are used).
+        source: Input video.
+        device: Resolved device string.
+        slice_size: Slice height and width in pixels.
+        overlap: Slice overlap ratio in ``[0, 1)``.
+        conf: Confidence threshold.
+        start_frame: First frame to process.
+        max_frames: Maximum number of frames (``None`` = until the end).
+        view_img: Show the frames in a window (press q to stop).
+        save_img: Write ``ultralytics_results_with_pose/exp*/<name>.mp4``.
+        exist_ok: Reuse ``exp`` instead of creating ``exp2``, ``exp3``...
+
+    Returns:
+        Number of frames processed.
+    """
     if not Path(source).exists():
-        raise FileNotFoundError(f"Source path '{source}' does not exist.")
+        raise FileNotFoundError(f"source path '{source}' does not exist")
+    tiling.validate_tiling(slice_size, overlap)
+    video.validate_frame_range(start_frame, max_frames)
+    model = AutoDetectionModel.from_pretrained(model_type="yolov8", model_path=weights,
+                                               confidence_threshold=conf, device=device)
+    output = None
+    if save_img:
+        save_dir = increment_path(Path("ultralytics_results_with_pose") / "exp", exist_ok)
+        output = str(save_dir / f"{Path(source).stem}.mp4")
 
-    yolov8_model_path = f'models/{weights}'
-    download_yolov8s_model(yolov8_model_path)
-    detection_model = AutoDetectionModel.from_pretrained(model_type='yolov8',
-                                                         model_path=yolov8_model_path,
-                                                         confidence_threshold=0.3,
-                                                         device=0)
-
-    # Video setup
-    videocapture = cv2.VideoCapture(source)
-    frame_width, frame_height = int(videocapture.get(3)), int(videocapture.get(4))
-    if not videocapture.isOpened():
-        raise RuntimeError(f"Cannot open video '{source}'.")
-    fps, fourcc = videocapture.get(5), cv2.VideoWriter_fourcc(*'mp4v')
-    if not fps or fps <= 0:
-        fps = 30.0  # some containers report 0 FPS
-
-    # Output setup
-    save_dir = increment_path(Path('ultralytics_results_with_pose') / 'exp', exist_ok)
-    save_dir.mkdir(parents=True, exist_ok=True)
-    video_writer = cv2.VideoWriter(str(save_dir / f'{Path(source).stem}.mp4'), fourcc, fps, (frame_width, frame_height))
-
-    frame_number = 0
-    videocapture.set(cv2.CAP_PROP_POS_FRAMES, 500)
-    while videocapture.isOpened():
-        success, frame = videocapture.read()
-        if not success or frame_number == 100:
-            break
-
-        # Perform pose detection
-        results = get_sliced_prediction(frame,
-                                        detection_model,
-                                        slice_height=512,
-                                        slice_width=512,
-                                        overlap_height_ratio=0.2,
-                                        overlap_width_ratio=0.2)
-        object_prediction_list = results.object_prediction_list
-
-        boxes_list = []
-        clss_list = []
-        for ind, _ in enumerate(object_prediction_list):
-            boxes = object_prediction_list[ind].bbox.minx, object_prediction_list[ind].bbox.miny, \
-                object_prediction_list[ind].bbox.maxx, object_prediction_list[ind].bbox.maxy
-            clss = object_prediction_list[ind].category.name
-            boxes_list.append(boxes)
-            clss_list.append(clss)
-
-        for box, cls in zip(boxes_list, clss_list):
-            x1, y1, x2, y2 = box
-            cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)), (56, 56, 255), 2)
-            label = str(cls)
-            t_size = cv2.getTextSize(label, 0, fontScale=0.6, thickness=1)[0]
-            cv2.rectangle(frame, (int(x1), int(y1) - t_size[1] - 3), (int(x1) + t_size[0], int(y1) + 3), (56, 56, 255),
-                          -1)
-            cv2.putText(frame,
-                        label, (int(x1), int(y1) - 2),
-                        0,
-                        0.6, [255, 255, 255],
-                        thickness=1,
-                        lineType=cv2.LINE_AA)
-
-        if view_img:
-            cv2.imshow(Path(source).stem, frame)
-        if save_img:
-            video_writer.write(frame)
-
-        if cv2.waitKey(1) & 0xFF == ord('q'):
-            break
-        frame_number += 1
-        print(f"Processed frame: {frame_number}", end="\r")
-
-    video_writer.release()
-    videocapture.release()
-    cv2.destroyAllWindows()
+    done = 0
+    with video.open_video(source, output) as (cap, writer):
+        for frame in video.iter_frames(cap, start_frame, max_frames):
+            result = get_sliced_prediction(frame, model, slice_height=slice_size, slice_width=slice_size,
+                                           overlap_height_ratio=overlap, overlap_width_ratio=overlap, verbose=0)
+            boxes, labels = extract_boxes(result.object_prediction_list)
+            draw_labeled_boxes(frame, boxes, labels)
+            if view_img:
+                cv2.imshow(Path(source).stem, frame)
+            if writer is not None:
+                writer.write(frame)
+            done += 1
+            video.print_progress(done, max_frames)
+            if view_img and cv2.waitKey(1) & 0xFF == ord("q"):
+                break
+    if view_img:
+        cv2.destroyAllWindows()
+    print(f"\nProcessed {done} frame(s)" + (f" -> {output}" if output else ""))
+    return done
 
 
-def parse_opt():
-    """Parse command line arguments."""
+def parse_opt(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse the command line.
+
+    Args:
+        argv: Arguments (default: ``sys.argv[1:]``).
+
+    Returns:
+        The parsed namespace.
+    """
     parser = argparse.ArgumentParser(description="SAHI sliced-inference baseline (person boxes) on a video.")
-    parser.add_argument('--weights', type=str, default='yolov8n-pose.pt', help='initial weights path')
-    parser.add_argument('--source', type=str, required=True, help='video file path')
-    parser.add_argument('--view-img', action='store_true', help='show results')
-    parser.add_argument('--save-img', action='store_true', help='save results')
-    parser.add_argument('--exist-ok', action='store_true', help='existing project/name ok, do not increment')
-    return parser.parse_args()
+    parser.add_argument("--weights", type=str, default="yolov8n-pose.pt", help="weights (default: %(default)s)")
+    parser.add_argument("--source", type=str, required=True, help="video file path")
+    parser.add_argument("--slice-size", type=int, default=512, help="slice size in pixels (default: %(default)s)")
+    parser.add_argument("--overlap", type=float, default=0.2, help="slice overlap, 0 <= x < 1 (default: %(default)s)")
+    parser.add_argument("--conf", type=float, default=0.3, help="confidence threshold (default: %(default)s)")
+    cli.add_frame_range_args(parser)
+    cli.add_device_arg(parser)
+    parser.add_argument("--view-img", action="store_true", help="show the frames in a window")
+    parser.add_argument("--save-img", action="store_true", help="save the video to ultralytics_results_with_pose/")
+    parser.add_argument("--exist-ok", action="store_true", help="reuse the exp folder instead of incrementing")
+    return parser.parse_args(argv)
 
 
-def main():
-    opt = parse_opt()
-    run(**vars(opt))
+def execute(args: argparse.Namespace) -> None:
+    """Run the baseline with parsed arguments (resolves ``--device``)."""
+    run(args.weights, args.source, resolve_device(args.device), args.slice_size, args.overlap, args.conf,
+        args.start_frame, args.max_frames, args.view_img, args.save_img, args.exist_ok)
 
 
-if __name__ == '__main__':
-    main()
+def main(argv: list[str] | None = None) -> int:
+    """Entry point; returns the process exit code."""
+    return cli.run_main(execute, parse_opt(argv))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
