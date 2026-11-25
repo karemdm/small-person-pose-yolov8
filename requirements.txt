@@ -6,6 +6,7 @@ numpy
 # SORT tracker (sliding_window_pose_sort.py)
 filterpy
 lap
+scipy
 matplotlib
-# SAHI baseline (sahi_sliced_detection.py)
-sahi
+# SAHI baseline (sahi_sliced_detection.py); tested with 0.14.1
+sahi>=0.11
