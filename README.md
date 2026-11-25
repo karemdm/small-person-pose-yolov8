@@ -111,7 +111,7 @@ python dynamic_crop_pose.py --source video.mp4 --output out.mp4 --det-weights yo
 python sahi_sliced_detection.py --source video.mp4 --save-img
 ```
 
-By default every script processes the whole video, on CUDA if available and otherwise on the CPU. To try settings quickly, process a short range:
+By default every script processes the whole video from frame 0, on CUDA if available and otherwise on the CPU. (The earlier versions of the scripts had the range hard-coded: they started at frame 500 and processed 100 frames, or 800 for the dynamic-crop and SAHI scripts.) To try settings quickly, process a short range:
 
 ```bash
 python sliding_window_pose.py --source video.mp4 --output test.mp4 --start-frame 300 --max-frames 30 --device cpu
@@ -170,7 +170,7 @@ Exit codes: 0 on success, 1 for an error reported on stderr (invalid value, unre
 - **Inference calls.** All scripts call `model.predict()` on the tiles (`model.track()` would run a tracker across unrelated tiles). Use `sliding_window_pose_sort.py` for IDs. A larger `--tile-batch` uses more memory.
 - **Merging.** NMS is class-agnostic (only the person class exists) and keypoints stay attached to their box.
 - **SORT.** The tracker is updated once per frame, also when a frame has no detections, and starts numbering at 1 on every run. SORT reports every track during its first `--min-hits` frames; afterwards a track must have `--min-hits` consecutive matches. With `--max-age 1` a track is not drawn on a frame where its person was missed.
-- **Dynamic crop.** Crops are resized to `--crop-imgsz` (128 by default), so a large person is downscaled strongly; raise it for close-up people. Only the pose-model boxes are drawn, so a person found by the detector but not by the pose model is not shown.
+- **Dynamic crop.** The crop box is the detector box rounded outwards to whole pixels, plus `--padding`, clipped to the frame (earlier versions truncated). The crops of one frame have different sizes and are sent to `predict()` together (up to `--tile-batch` per call), so the model letterboxes them to a common square; results can differ slightly from running one crop per call. Crops are resized to `--crop-imgsz` (128 by default), so a large person is downscaled strongly; raise it for close-up people. Only the pose-model boxes are drawn, so a person found by the detector but not by the pose model is not shown.
 - **FPS.** If the input video reports 0, negative or invalid FPS, the output is written at 30 FPS. Output is `mp4v`.
 - **Resources.** The input and output videos are released also when an error occurs.
 - **SAHI baseline.** It requires `sahi` (tested with 0.14.1). The old `sahi.utils.yolov8.download_yolov8s_model` helper no longer exists and was removed: the weights given by `--weights` are loaded directly (Ultralytics downloads known names). SAHI draws person boxes only, also with pose weights. The output folder and writer are created only with `--save-img`.
