@@ -52,7 +52,7 @@ def run_sliding_window(source: str, output: str, model: Any, window_size: int, o
     """
     video.validate_frame_range(start_frame, max_frames)
     done = 0
-    with video.open_video(source, output) as (cap, writer):
+    with video.open_video(source, output, start_frame) as (cap, writer):
         for batch in frame_batches(video.iter_frames(cap, start_frame, max_frames), batch_frames):
             for frame, dets in zip(batch, pipeline.detect_sliding_window(model, batch, window_size, overlap, config)):
                 if tracker is None:
@@ -90,7 +90,7 @@ def run_dynamic_crop(source: str, output: str, det_model: Any, pose_model: Any, 
     """
     video.validate_frame_range(start_frame, max_frames)
     done = 0
-    with video.open_video(source, output) as (cap, writer):
+    with video.open_video(source, output, start_frame) as (cap, writer):
         for frame in video.iter_frames(cap, start_frame, max_frames):
             found = det_model.predict(source=frame, conf=det_conf, iou=det_iou, classes=[0], imgsz=det_imgsz,
                                       verbose=False, device=config.device)

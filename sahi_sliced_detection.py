@@ -64,7 +64,7 @@ def run(weights: str, source: str, device: str, slice_size: int, overlap: float,
         output = str(save_dir / f"{Path(source).stem}.mp4")
 
     done = 0
-    with video.open_video(source, output) as (cap, writer):
+    with video.open_video(source, output, start_frame) as (cap, writer):
         for frame in video.iter_frames(cap, start_frame, max_frames):
             result = get_sliced_prediction(frame, model, slice_height=slice_size, slice_width=slice_size,
                                            overlap_height_ratio=overlap, overlap_width_ratio=overlap, verbose=0)

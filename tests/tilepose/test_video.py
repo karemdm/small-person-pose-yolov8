@@ -48,7 +48,12 @@ class ReleasingCapture:
 
 
 class ReleasingWriter:
-    def __init__(self, *args):
+    sizes = []
+
+    def __init__(self, path, fourcc, fps, size):
+        self.sizes.append(size)
+
+    def write(self, frame):
         pass
 
     def isOpened(self):
@@ -167,9 +172,38 @@ def test_open_video_releases_on_error(tmp_path, monkeypatch):
     monkeypatch.setattr(video.cv2, "VideoCapture", ReleasingCapture)
     monkeypatch.setattr(video.cv2, "VideoWriter", ReleasingWriter)
     with pytest.raises(RuntimeError):
-        with video.open_video("in.mp4", str(tmp_path / "o.mp4")):
+        with video.open_video("in.mp4", str(tmp_path / "o.mp4")) as (_, writer):
+            writer.write(np.zeros((3, 3, 3), np.uint8))
             raise RuntimeError("boom")
     assert sorted(released) == ["cap", "writer"]
+
+
+def test_writer_size_comes_from_the_first_frame_not_the_capture_properties(tmp_path, monkeypatch):
+    released.clear()
+    ReleasingWriter.sizes.clear()
+    monkeypatch.setattr(video.cv2, "VideoCapture", ReleasingCapture)  # reports 64 x 48
+    monkeypatch.setattr(video.cv2, "VideoWriter", ReleasingWriter)
+    with video.open_video("in.mp4", str(tmp_path / "o.mp4")) as (_, writer):
+        writer.write(np.zeros((64, 48, 3), np.uint8))  # a rotated frame: 48 wide, 64 high
+    assert ReleasingWriter.sizes == [(48, 64)]
+
+
+def test_start_frame_past_the_end_leaves_no_output_file(tmp_path):
+    src = write_clip(tmp_path / "in.mp4", n=4)
+    out = tmp_path / "sub" / "o.mp4"
+    with pytest.raises(video.VideoError, match="beyond the end"):
+        with video.open_video(str(src), str(out), start_frame=50):
+            pass
+    assert not out.exists() and not out.parent.exists()
+
+
+def test_no_frame_read_raises_and_leaves_no_output_file(tmp_path):
+    src = write_clip(tmp_path / "in.mp4", n=4)
+    out = tmp_path / "o.mp4"
+    with pytest.raises(video.VideoError, match="no frames"):
+        with video.open_video(str(src), str(out)):
+            pass  # the caller read nothing (for example an unknown length and a start past the end)
+    assert not out.exists()
 
 
 def test_print_progress(capsys):
