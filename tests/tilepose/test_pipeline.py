@@ -145,3 +145,12 @@ def test_batched_frames_give_the_same_detections_as_one_frame_at_a_time(tile_bat
     for one, many in zip(single, joint):
         assert np.array_equal(one.boxes, many.boxes) and np.array_equal(one.keypoints, many.keypoints)
     assert [len(d) for d in joint] == [1, 1, 0, 1, 1]
+
+
+def test_no_tiling_baseline_sends_the_whole_frame_once_with_default_imgsz():
+    frame = np.zeros((120, 160, 3), np.uint8)
+    frame[40:80, 20:40] = 255
+    model = BlobModel()
+    out = pipeline.detect_sliding_window(model, [frame], 160, 0.2, PoseConfig())
+    assert [n for n, _ in model.calls] == [1] and "imgsz" not in model.calls[0][1]
+    assert len(out) == 1 and out[0].boxes[0, :4].tolist() == [20, 40, 40, 80]

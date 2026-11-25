@@ -59,6 +59,17 @@ def test_frame_smaller_than_window_gives_single_tile():
     assert tiling.generate_tiles(100, 200, 640, 0.2) == [(0, 0, 200, 100)]
 
 
+@pytest.mark.parametrize("window", [1920, 2000, 5000])
+@pytest.mark.parametrize("overlap", [0.0, 0.2, 0.9])
+def test_window_at_least_the_longest_side_gives_one_full_frame_tile(window, overlap):
+    assert tiling.generate_tiles(1080, 1920, window, overlap) == [(0, 0, 1920, 1080)]
+    assert tiling.generate_tiles(1920, 1080, window, overlap) == [(0, 0, 1080, 1920)]
+
+
+def test_window_below_the_longest_side_gives_several_tiles():
+    assert len(tiling.generate_tiles(1080, 1920, 1919, 0.2)) > 1
+
+
 def test_tiny_stride_never_zero():
     assert tiling.axis_starts(10, 2, 0.99) == list(range(0, 9))
 
