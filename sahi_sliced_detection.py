@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ from sahi import AutoDetectionModel
 from sahi.predict import get_sliced_prediction
 from ultralytics.utils.files import increment_path
 
-from tilepose import cli, tiling, video
+from tilepose import cli, stats, tiling, video
 from tilepose.device import resolve_device
 from tilepose.render import draw_labeled_boxes
 
@@ -33,7 +34,8 @@ def extract_boxes(predictions: list[Any]) -> tuple[list[tuple[float, float, floa
 
 def run(weights: str, source: str, device: str, slice_size: int, overlap: float, conf: float,
         start_frame: int = 0, max_frames: int | None = None, view_img: bool = False,
-        save_img: bool = False, exist_ok: bool = False) -> int:
+        save_img: bool = False, exist_ok: bool = False, stats_path: str | None = None,
+        stats_settings: dict[str, Any] | None = None) -> int:
     """Run SAHI sliced inference on a video.
 
     Args:
@@ -48,6 +50,9 @@ def run(weights: str, source: str, device: str, slice_size: int, overlap: float,
         view_img: Show the frames in a window (press q to stop).
         save_img: Write ``ultralytics_results_with_pose/exp*/<name>.mp4``.
         exist_ok: Reuse ``exp`` instead of creating ``exp2``, ``exp3``...
+        stats_path: If given, write per-frame people / small-people counts (boxes only) and timing to this
+            JSON file after the last frame (not written when an error stops the run).
+        stats_settings: The ``settings`` entry of the stats summary (see ``stats.settings_from_args``).
 
     Returns:
         Number of frames processed.
@@ -64,12 +69,15 @@ def run(weights: str, source: str, device: str, slice_size: int, overlap: float,
         output = str(save_dir / f"{Path(source).stem}.mp4")
 
     done = 0
+    records: list[dict[str, int]] = []
+    started = time.perf_counter()
     with video.open_video(source, output, start_frame) as (cap, writer):
         for frame in video.iter_frames(cap, start_frame, max_frames):
             result = get_sliced_prediction(frame, model, slice_height=slice_size, slice_width=slice_size,
                                            overlap_height_ratio=overlap, overlap_width_ratio=overlap, verbose=0)
             boxes, labels = extract_boxes(result.object_prediction_list)
             draw_labeled_boxes(frame, boxes, labels)
+            records.append(stats.box_record(start_frame + done, boxes))
             if view_img:
                 cv2.imshow(Path(source).stem, frame)
             if writer is not None:
@@ -101,6 +109,7 @@ def parse_opt(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--conf", type=float, default=0.3, help="confidence threshold (default: %(default)s)")
     cli.add_frame_range_args(parser)
     cli.add_device_arg(parser)
+    cli.add_stats_arg(parser)
     parser.add_argument("--view-img", action="store_true", help="show the frames in a window")
     parser.add_argument("--save-img", action="store_true", help="save the video to ultralytics_results_with_pose/")
     parser.add_argument("--exist-ok", action="store_true", help="reuse the exp folder instead of incrementing")
@@ -110,7 +119,8 @@ def parse_opt(argv: list[str] | None = None) -> argparse.Namespace:
 def execute(args: argparse.Namespace) -> None:
     """Run the baseline with parsed arguments (resolves ``--device``)."""
     run(args.weights, args.source, resolve_device(args.device), args.slice_size, args.overlap, args.conf,
-        args.start_frame, args.max_frames, args.view_img, args.save_img, args.exist_ok)
+        args.start_frame, args.max_frames, args.view_img, args.save_img, args.exist_ok,
+        args.stats, stats.settings_from_args("sahi_sliced_detection", args))
 
 
 def main(argv: list[str] | None = None) -> int:
