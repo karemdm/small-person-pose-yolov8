@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 from typing import Callable
 
 from tilepose import tiling, video
@@ -27,6 +28,12 @@ def add_frame_range_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--start-frame", type=int, default=0, help="first frame to process (default: %(default)s)")
     parser.add_argument("--max-frames", type=int, default=None,
                         help="number of frames to process (default: all frames from --start-frame)")
+
+
+def add_stats_arg(parser: argparse.ArgumentParser) -> None:
+    """Add ``--stats``."""
+    parser.add_argument("--stats", metavar="PATH", default=None,
+                        help="write per-frame people counts and timing to this JSON file (default: none)")
 
 
 def add_device_arg(parser: argparse.ArgumentParser) -> None:
@@ -74,6 +81,11 @@ def validate_common(args: argparse.Namespace) -> None:
         video.validate_frame_range(args.start_frame, args.max_frames)
     if hasattr(args, "output") and hasattr(args, "source"):
         video.check_output_path(args.source, args.output)
+    stats_path = getattr(args, "stats", None)
+    if stats_path is not None:
+        for name in ("source", "output"):
+            if hasattr(args, name) and Path(stats_path).resolve() == Path(getattr(args, name)).resolve():
+                raise ValueError(f"the --stats path must differ from --{name}")
     if hasattr(args, "window_size"):
         tiling.validate_tiling(args.window_size, args.overlap)
     for name in ("conf", "iou", "merge_iou", "kpt_conf"):

@@ -7,7 +7,7 @@ import sys
 
 from ultralytics import YOLO
 
-from tilepose import cli
+from tilepose import cli, stats
 from tilepose.runner import run_sliding_window
 
 
@@ -27,6 +27,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=16, help="frames buffered together (default: %(default)s)")
     cli.add_frame_range_args(parser)
     cli.add_device_arg(parser)
+    cli.add_stats_arg(parser)
     cli.add_pose_args(parser, conf=0.3, iou=0.8)
     return parser.parse_args(argv)
 
@@ -37,7 +38,8 @@ def run(args: argparse.Namespace) -> None:
         raise ValueError("--batch-size must be > 0")
     config = cli.pose_config(args)
     run_sliding_window(args.source, args.output, YOLO(args.weights), args.window_size, args.overlap, config,
-                       args.start_frame, args.max_frames, batch_frames=args.batch_size)
+                       args.start_frame, args.max_frames, batch_frames=args.batch_size,
+                       stats_path=args.stats, stats_settings=stats.settings_from_args("sliding_window_pose_batch", args))
 
 
 def main(argv: list[str] | None = None) -> int:

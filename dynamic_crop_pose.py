@@ -7,7 +7,7 @@ import sys
 
 from ultralytics import YOLO
 
-from tilepose import cli
+from tilepose import cli, stats
 from tilepose.runner import run_dynamic_crop
 
 
@@ -31,6 +31,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="pose inference size of each crop (default: %(default)s)")
     cli.add_frame_range_args(parser)
     cli.add_device_arg(parser)
+    cli.add_stats_arg(parser)
     cli.add_pose_args(parser, conf=0.2, iou=0.5)
     return parser.parse_args(argv)
 
@@ -46,7 +47,8 @@ def run(args: argparse.Namespace) -> None:
     config = cli.pose_config(args)
     run_dynamic_crop(args.source, args.output, YOLO(args.det_weights), YOLO(args.pose_weights), config,
                      padding=args.padding, det_conf=args.det_conf, det_imgsz=args.det_imgsz,
-                     crop_imgsz=args.crop_imgsz, start_frame=args.start_frame, max_frames=args.max_frames)
+                     crop_imgsz=args.crop_imgsz, start_frame=args.start_frame, max_frames=args.max_frames,
+                     stats_path=args.stats, stats_settings=stats.settings_from_args("dynamic_crop_pose", args))
 
 
 def main(argv: list[str] | None = None) -> int:
