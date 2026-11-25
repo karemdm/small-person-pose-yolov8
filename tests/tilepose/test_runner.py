@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import json
+
 import cv2
 import numpy as np
 import pytest
@@ -52,7 +54,7 @@ def test_frame_batches():
 def test_sliding_window_run_frame_range(tmp_path, batch_frames):
     src = write_clip(tmp_path / "in.mp4")
     out = tmp_path / "out.mp4"
-    done = runner.run_sliding_window(src, str(out), BlobModel(), 64, 0.2, PoseConfig(), start_frame=2, max_frames=4,
+    done = runner.run_sliding_window(src, str(out), BlobModel(), 640, 0.2, PoseConfig(), start_frame=2, max_frames=4,
                                      batch_frames=batch_frames)
     assert done == 4 and count_frames(out) == 4
 
@@ -133,3 +135,55 @@ def test_run_without_tracker_draws_no_track_ids(tmp_path, monkeypatch):
     src = write_clip(tmp_path / "in.mp4", n=3)
     runner.run_sliding_window(src, str(tmp_path / "o.mp4"), BlobModel(), 64, 0.2, PoseConfig())
     assert DRAWN == [None, None, None]
+
+
+def read_stats(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_sliding_window_stats_json(tmp_path):
+    src = write_clip(tmp_path / "in.mp4", n=6)
+    path = tmp_path / "stats" / "s.json"
+    runner.run_sliding_window(src, str(tmp_path / "o.mp4"), BlobModel(), 640, 0.2, PoseConfig(), start_frame=2,
+                              max_frames=3, batch_frames=2, stats_path=str(path), stats_settings={"script": "t"})
+    data = read_stats(path)
+    assert [r["frame"] for r in data["frames"]] == [2, 3, 4]
+    assert all(r["people"] == 1 and r["small_people"] == 1 and r["with_pose"] == 0 for r in data["frames"])
+    summary = data["summary"]
+    assert summary["frames"] == 3 and summary["settings"] == {"script": "t"} and summary["seconds"] >= 0
+    assert summary["people"] == {"mean": 1.0, "max": 1} and "track_ids_seen" not in summary
+
+
+def test_sort_stats_use_tracked_people_and_count_ids(tmp_path):
+    src = write_clip(tmp_path / "in.mp4", n=5)
+    path = tmp_path / "s.json"
+    runner.run_sliding_window(src, str(tmp_path / "o.mp4"), BlobModel(), 640, 0.2, PoseConfig(),
+                              tracker=PersonTracker(min_hits=1), stats_path=str(path))
+    data = read_stats(path)
+    assert data["summary"]["track_ids_seen"] == 1 and len(data["frames"]) == 5
+
+
+def test_dynamic_crop_stats_json(tmp_path):
+    src = write_clip(tmp_path / "in.mp4")
+    path = tmp_path / "s.json"
+    runner.run_dynamic_crop(src, str(tmp_path / "o.mp4"), DetModel(), BlobModel(), PoseConfig(), padding=10,
+                            start_frame=1, max_frames=2, stats_path=str(path))
+    data = read_stats(path)
+    assert [r["frame"] for r in data["frames"]] == [1, 2] and data["summary"]["seconds_per_frame"] >= 0
+
+
+class FailingModel:
+    def predict(self, images, **kwargs):
+        raise RuntimeError("boom")
+
+
+def test_stats_not_written_on_error(tmp_path):
+    src = write_clip(tmp_path / "in.mp4")
+    path = tmp_path / "s.json"
+    with pytest.raises(RuntimeError):
+        runner.run_sliding_window(src, str(tmp_path / "o.mp4"), FailingModel(), 64, 0.2, PoseConfig(),
+                                  stats_path=str(path))
+    with pytest.raises(RuntimeError):
+        runner.run_dynamic_crop(src, str(tmp_path / "o.mp4"), DetModel(), FailingModel(), PoseConfig(),
+                                stats_path=str(path))
+    assert not path.exists()
