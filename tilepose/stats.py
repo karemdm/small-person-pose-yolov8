@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, Sequence
 
 import numpy as np
@@ -112,6 +112,10 @@ def summarize(records: Sequence[dict[str, int]], settings: dict[str, Any], secon
     return summary
 
 
+PATH_ARGS = ("source", "output", "stats", "weights", "det_weights", "pose_weights")
+"""Arguments stored by file name only, so the JSON does not reveal local folders."""
+
+
 def settings_from_args(script: str, args: argparse.Namespace) -> dict[str, Any]:
     """Describe a run as a JSON-safe dictionary.
 
@@ -120,10 +124,14 @@ def settings_from_args(script: str, args: argparse.Namespace) -> dict[str, Any]:
         args: Parsed arguments.
 
     Returns:
-        ``{"script": ..., "args": {...}}`` where values that JSON cannot hold are replaced by their ``str``.
+        ``{"script": ..., "args": {...}}`` where values that JSON cannot hold are replaced by their ``str``
+        and the paths in ``PATH_ARGS`` are reduced to their file name.
     """
     safe = {key: value if value is None or isinstance(value, (bool, int, float, str)) else str(value)
             for key, value in vars(args).items()}
+    for key in PATH_ARGS:
+        if isinstance(safe.get(key), str):
+            safe[key] = PurePath(safe[key].replace("\\", "/")).name
     return {"script": script, "args": safe}
 
 

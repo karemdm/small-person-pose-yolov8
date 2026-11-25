@@ -77,6 +77,14 @@ def test_settings_are_json_safe():
     json.dumps(settings)
 
 
+def test_settings_keep_only_file_names():
+    args = argparse.Namespace(source=r"C:\Users\me\clip.mp4", output="/home/me/out/o.mp4", stats=None,
+                              weights="w/yolov8n-pose.pt", window_size=640)
+    saved = stats.settings_from_args("tool", args)["args"]
+    assert saved == {"source": "clip.mp4", "output": "o.mp4", "stats": None, "weights": "yolov8n-pose.pt",
+                     "window_size": 640}
+
+
 def test_write_stats_creates_folders(tmp_path):
     path = tmp_path / "sub" / "s.json"
     stats.write_stats(str(path), {"frames": 1}, [{"frame": 0, "people": 1}])

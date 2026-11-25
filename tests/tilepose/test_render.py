@@ -34,3 +34,18 @@ def test_draw_labeled_boxes_in_place():
     out = draw_labeled_boxes(frame, [(10, 20, 50, 60)], ["person"])
     assert out is frame and frame[20, 10:50].any()
     assert draw_labeled_boxes(np.zeros((10, 10, 3), np.uint8), [], []).sum() == 0
+
+
+def test_no_label_without_track_ids():
+    out = render_detections(np.zeros((120, 120, 3), np.uint8), one_person())
+    assert not out[:18, 20:80].any()
+
+
+def test_label_above_box_with_track_ids():
+    out = render_detections(np.zeros((120, 120, 3), np.uint8), one_person(), np.array([7]))
+    assert out[:18, 20:80].any()
+
+
+def test_box_line_is_thin():
+    out = render_detections(np.zeros((120, 120, 3), np.uint8), one_person())
+    assert out[60, 20].any() and not out[60, 23].any()
