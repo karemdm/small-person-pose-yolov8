@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import time
 from itertools import islice
 from typing import Any, Iterable, Iterator
 
 import numpy as np
 
-from tilepose import pipeline, video
+from tilepose import pipeline, stats, video
 from tilepose.pipeline import PoseConfig
 from tilepose.render import render_detections
 from tilepose.tracking import PersonTracker
@@ -35,7 +36,8 @@ def frame_batches(frames: Iterable[np.ndarray], size: int) -> Iterator[list[np.n
 
 def run_sliding_window(source: str, output: str, model: Any, window_size: int, overlap: float,
                        config: PoseConfig, start_frame: int = 0, max_frames: int | None = None,
-                       batch_frames: int = 1, tracker: PersonTracker | None = None) -> int:
+                       batch_frames: int = 1, tracker: PersonTracker | None = None, stats_path: str | None = None,
+                       stats_settings: dict[str, Any] | None = None) -> int:
     """Sliding-window pose estimation on a video file.
 
     Args:
@@ -49,20 +51,28 @@ def run_sliding_window(source: str, output: str, model: Any, window_size: int, o
         max_frames: Maximum number of frames to process (``None`` = until the end).
         batch_frames: Frames whose tiles are sent to the model together.
         tracker: If given, SORT is applied and track IDs are drawn.
+        stats_path: If given, write per-frame counts and timing to this JSON file after the last frame
+            (not written when an error stops the run). With a tracker the counts use the drawn (tracked) people.
+        stats_settings: The ``settings`` entry of the stats summary (see ``stats.settings_from_args``).
 
     Returns:
         Number of frames written.
     """
     video.validate_frame_range(start_frame, max_frames)
     done = 0
+    records: list[dict[str, int]] = []
+    seen_ids: set[int] = set()
+    started = time.perf_counter()
     with video.open_video(source, output, start_frame) as (cap, writer):
         for batch in frame_batches(video.iter_frames(cap, start_frame, max_frames), batch_frames):
             for frame, dets in zip(batch, pipeline.detect_sliding_window(model, batch, window_size, overlap, config)):
                 if tracker is None:
                     writer.write(render_detections(frame, dets))
                 else:
-                    tracked, ids = tracker.update(dets)
-                    writer.write(render_detections(frame, tracked, ids))
+                    dets, ids = tracker.update(dets)
+                    seen_ids.update(int(i) for i in ids)
+                    writer.write(render_detections(frame, dets, ids))
+                records.append(stats.frame_record(start_frame + done, dets))
                 done += 1
             video.print_progress(done, max_frames)
     print(f"\nProcessed {done} frame(s) -> {output}")
@@ -71,7 +81,8 @@ def run_sliding_window(source: str, output: str, model: Any, window_size: int, o
 
 def run_dynamic_crop(source: str, output: str, det_model: Any, pose_model: Any, config: PoseConfig,
                      padding: int = 50, det_conf: float = 0.25, det_iou: float = 0.5, det_imgsz: int = 1280,
-                     crop_imgsz: int | None = 128, start_frame: int = 0, max_frames: int | None = None) -> int:
+                     crop_imgsz: int | None = 128, start_frame: int = 0, max_frames: int | None = None,
+                     stats_path: str | None = None, stats_settings: dict[str, Any] | None = None) -> int:
     """Detector on the full frame, then the pose model on a padded crop around each person.
 
     Args:
@@ -87,12 +98,17 @@ def run_dynamic_crop(source: str, output: str, det_model: Any, pose_model: Any, 
         crop_imgsz: Inference size of the crops.
         start_frame: First frame to process.
         max_frames: Maximum number of frames to process (``None`` = until the end).
+        stats_path: If given, write per-frame counts and timing to this JSON file after the last frame
+            (not written when an error stops the run).
+        stats_settings: The ``settings`` entry of the stats summary (see ``stats.settings_from_args``).
 
     Returns:
         Number of frames written.
     """
     video.validate_frame_range(start_frame, max_frames)
     done = 0
+    records: list[dict[str, int]] = []
+    started = time.perf_counter()
     with video.open_video(source, output, start_frame) as (cap, writer):
         for frame in video.iter_frames(cap, start_frame, max_frames):
             found = det_model.predict(source=frame, conf=det_conf, iou=det_iou, classes=[0], imgsz=det_imgsz,
