@@ -109,7 +109,12 @@ python dynamic_crop_pose.py --source video.mp4 --output out.mp4 --det-weights yo
 
 # SAHI baseline (--view-img shows the frames, --save-img writes the video)
 python sahi_sliced_detection.py --source video.mp4 --save-img
+
+# no-tiling baseline: one tile = the whole frame, plain YOLOv8-pose, with per-frame counts
+python sliding_window_pose.py --source video.mp4 --output baseline.mp4 --window-size 100000 --stats baseline.json
 ```
+
+**No-tiling baseline.** If `--window-size` is at least the longest side of the frame, the frame is a single tile that covers it entirely, so the model sees the whole frame once and resizes it to its own default inference size (640), exactly as plain YOLOv8-pose would. Use it as the reference to compare the tiled runs against (same `--stats` file format).
 
 By default every script processes the whole video from frame 0, on CUDA if available and otherwise on the CPU. (The earlier versions of the scripts had the range hard-coded: they started at frame 500 and processed 100 frames, or 800 for the dynamic-crop and SAHI scripts.) To try settings quickly, process a short range:
 
@@ -142,6 +147,7 @@ Exit codes: 0 on success, 1 for an error reported on stderr (invalid value, unre
 | `--merge-iou` | `0.5` | NMS IoU that merges the tiles / crops of one frame | x | x | x | x | - |
 | `--min-keypoints` | `2` | visible keypoints a person needs to be kept (0 keeps all) | x | x | x | x | - |
 | `--kpt-conf` | `0.0` | a keypoint counts as visible above this confidence | x | x | x | x | - |
+| `--stats` | none | write per-frame people counts and timing to this JSON file (must differ from `--source` and `--output`; SAHI writes only `people` and `small_people`) | x | x | x | x | x |
 | `--tile-batch` | `32` | tiles / crops sent to the model per call (lower it if memory runs out) | x | x | x | x | - |
 | `--max-age` | `1` | SORT: frames a track survives without a detection | - | - | x | - | - |
 | `--min-hits` | `3` | SORT: detections needed before a track is drawn | - | - | x | - | - |
@@ -152,6 +158,28 @@ Exit codes: 0 on success, 1 for an error reported on stderr (invalid value, unre
 | `--view-img` | off | show the frames in a window (press `q` to stop) | - | - | - | - | x |
 | `--save-img` | off | write the video to `ultralytics_results_with_pose/exp*/<name>.mp4` | - | - | - | - | x |
 | `--exist-ok` | off | reuse `exp` instead of creating `exp2`, `exp3`, ... | - | - | - | - | x |
+
+## Stats (`--stats PATH`)
+
+With `--stats PATH` a script writes a JSON file when the run finishes (it is not written if the run stops with an error). The people counted are the ones drawn in the output video (with SORT, only the tracked ones).
+
+```json
+{
+  "summary": {"frames": 0, "seconds": 0.0, "seconds_per_frame": 0.0,
+              "people": {"mean": 0.0, "max": 0}, "small_people": {"mean": 0.0, "max": 0},
+              "with_pose": {"mean": 0.0, "max": 0}, "small_with_pose": {"mean": 0.0, "max": 0},
+              "track_ids_seen": 0,
+              "settings": {"script": "sliding_window_pose", "args": {}}},
+  "frames": [{"frame": 0, "people": 0, "small_people": 0, "with_pose": 0, "small_with_pose": 0}]
+}
+```
+
+- `frame`: absolute frame index (it starts at `--start-frame`). `people`: people in the frame.
+- `small_people`: people whose box is shorter than 64 px (`SMALL_HEIGHT_PX`, box height in frame pixels).
+- `with_pose`: people with at least 5 keypoints (`POSE_MIN_KEYPOINTS`) of confidence 0.5 or more (`POSE_KEYPOINT_CONF`). `small_with_pose`: both conditions.
+- `summary`: number of `frames`, mean and max of each count, `seconds` (wall-clock time of the processing loop, models already loaded) and `seconds_per_frame`. `settings` has the script name and all its parsed arguments. `track_ids_seen` (number of distinct track IDs drawn) is only in the SORT script.
+- `sahi_sliced_detection.py` has no keypoints, so its records and summary have only `people` and `small_people`.
+- The thresholds are constants in `tilepose/stats.py`.
 
 ## Samples
 
@@ -192,6 +220,7 @@ tilepose/                      # shared code used by the scripts
     pipeline.py                #   model calls on tiles and crops
     render.py                  #   drawing
     runner.py                  #   video loops
+    stats.py                   #   --stats records and summary
     tiling.py                  #   tile generation
     tracking.py                #   SORT wrapper and track-to-detection matching
     video.py                   #   video IO, frame range, FPS fallback
