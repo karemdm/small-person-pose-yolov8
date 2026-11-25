@@ -132,3 +132,16 @@ def test_dynamic_crops_no_people():
     model = BlobModel()
     det = pipeline.detect_dynamic_crops(model, np.zeros((50, 50, 3), np.uint8), np.zeros((0, 6)), 10, PoseConfig())
     assert len(det) == 0 and model.calls == []
+
+
+@pytest.mark.parametrize("tile_batch", [1, 3, 32])
+def test_batched_frames_give_the_same_detections_as_one_frame_at_a_time(tile_batch):
+    frames = [frame_with_blob(500 + 30 * i, 500, 530 + 30 * i, 560) for i in range(5)]
+    frames[2] = np.zeros_like(frames[2])  # a frame without people keeps its place
+    config = PoseConfig(batch=tile_batch)
+    single = [pipeline.detect_sliding_window(BlobModel(), [f], 640, 0.2, config)[0] for f in frames]
+    joint = pipeline.detect_sliding_window(BlobModel(), frames, 640, 0.2, config)
+    assert len(joint) == len(single) == 5
+    for one, many in zip(single, joint):
+        assert np.array_equal(one.boxes, many.boxes) and np.array_equal(one.keypoints, many.keypoints)
+    assert [len(d) for d in joint] == [1, 1, 0, 1, 1]

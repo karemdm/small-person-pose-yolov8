@@ -82,3 +82,27 @@ def test_dynamic_crop_run(tmp_path):
                                    start_frame=1, max_frames=3)
     assert done == 3 and count_frames(out) == 3
     assert det.kwargs["device"] == "cpu" and det.kwargs["classes"] == [0] and det.kwargs["imgsz"] == 1280
+
+
+def read_frames(path):
+    cap = cv2.VideoCapture(str(path))
+    frames = []
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        frames.append(frame)
+    cap.release()
+    return frames
+
+
+def test_batched_run_writes_the_same_video_as_the_unbatched_run(tmp_path):
+    src = write_clip(tmp_path / "in.mp4", n=7)
+    outs = []
+    for name, batch_frames in (("a.mp4", 1), ("b.mp4", 3), ("c.mp4", 16)):
+        out = tmp_path / name
+        runner.run_sliding_window(src, str(out), BlobModel(), 64, 0.2, PoseConfig(), batch_frames=batch_frames)
+        outs.append(read_frames(out))
+    assert len(outs[0]) == 7
+    for other in outs[1:]:
+        assert len(other) == 7 and all(np.array_equal(a, b) for a, b in zip(outs[0], other))
