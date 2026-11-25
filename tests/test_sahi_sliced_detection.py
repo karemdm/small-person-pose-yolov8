@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -73,3 +74,19 @@ def test_run_with_save_writes_video(tmp_path, monkeypatch, fake_sahi):
     monkeypatch.chdir(tmp_path)
     assert sahi_script.run("w.pt", src, "cpu", 64, 0.2, 0.3, save_img=True) == 8
     assert (tmp_path / "ultralytics_results_with_pose" / "exp" / "in.mp4").stat().st_size > 0
+
+
+def test_run_writes_box_stats(tmp_path, monkeypatch, fake_sahi):
+    src = write_clip(tmp_path / "in.mp4")
+    path = tmp_path / "s.json"
+    monkeypatch.chdir(tmp_path)
+    sahi_script.run("w.pt", src, "cpu", 64, 0.2, 0.3, start_frame=1, max_frames=2, stats_path=str(path),
+                    stats_settings={"script": "s"})
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["frames"] == [{"frame": 1, "people": 1, "small_people": 1}, {"frame": 2, "people": 1, "small_people": 1}]
+    assert data["summary"]["frames"] == 2 and "with_pose" not in data["summary"]
+
+
+def test_stats_equal_to_source_exits_1(tmp_path):
+    src = write_clip(tmp_path / "in.mp4")
+    assert sahi_script.main(["--source", src, "--stats", src, "--device", "cpu"]) == 1

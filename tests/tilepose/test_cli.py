@@ -21,6 +21,7 @@ def full_parser():
     cli.add_frame_range_args(parser)
     cli.add_device_arg(parser)
     cli.add_pose_args(parser, conf=0.3, iou=0.8)
+    cli.add_stats_arg(parser)
     return parser
 
 
@@ -66,3 +67,19 @@ def test_run_main_exit_codes(capsys):
     for error in (ValueError("bad"), VideoError("no video"), FileNotFoundError("gone")):
         assert cli.run_main(Raiser(error), ns) == 1
     assert "Error: bad" in capsys.readouterr().err
+
+
+def test_stats_default_and_value():
+    assert full_parser().parse_args(["--source", "a.mp4"]).stats is None
+    assert full_parser().parse_args(["--source", "a.mp4", "--stats", "s.json"]).stats == "s.json"
+
+
+@pytest.mark.parametrize("extra", [["--stats", "a.mp4"], ["--stats", "o.mp4", "--output", "o.mp4"]])
+def test_stats_path_equal_to_source_or_output_is_refused(extra):
+    args = full_parser().parse_args(["--source", "a.mp4", *extra])
+    with pytest.raises(ValueError, match="--stats"):
+        cli.validate_common(args)
+
+
+def test_stats_path_distinct_is_accepted():
+    cli.validate_common(full_parser().parse_args(["--source", "a.mp4", "--stats", "s.json"]))

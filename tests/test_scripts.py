@@ -1,5 +1,7 @@
 """Entry-point scripts: argument parsing, validation, exit codes and wiring (models are faked)."""
 
+import json
+
 import cv2
 import pytest
 
@@ -106,3 +108,26 @@ def test_dynamic_extra_validation(extra, monkeypatch):
 def test_batch_script_rejects_zero_batch(monkeypatch):
     monkeypatch.setattr(sliding_window_pose_batch, "YOLO", fail_loading)
     assert sliding_window_pose_batch.main(["--source", "v.mp4", "--device", "cpu", "--batch-size", "0"]) == 1
+
+
+@pytest.mark.parametrize("module", ALL)
+def test_stats_equal_to_source_is_refused(module, tmp_path, monkeypatch):
+    src = write_clip(tmp_path / "in.mp4")
+    monkeypatch.setattr(module, "YOLO", fail_loading)
+    assert module.main(["--source", src, "--stats", src, "--device", "cpu"]) == 1
+
+
+@pytest.mark.parametrize("module,extra", [
+    (sliding_window_pose, []), (sliding_window_pose_batch, ["--batch-size", "2"]),
+    (sliding_window_pose_sort, ["--min-hits", "1"]), (dynamic_crop_pose, []),
+])
+def test_scripts_write_stats_with_their_settings(module, extra, tmp_path, monkeypatch):
+    src = write_clip(tmp_path / "in.mp4")
+    path = tmp_path / "s.json"
+    monkeypatch.setattr(module, "YOLO", lambda name: DetModel() if name == "yolov8x.pt" else BlobModel())
+    code = module.main(["--source", src, "--output", str(tmp_path / "o.mp4"), "--device", "cpu", "--max-frames", "3",
+                        "--stats", str(path), *extra])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert code == 0 and data["summary"]["frames"] == 3 and len(data["frames"]) == 3
+    assert data["summary"]["settings"]["script"] == module.__name__
+    assert data["summary"]["settings"]["args"]["max_frames"] == 3
