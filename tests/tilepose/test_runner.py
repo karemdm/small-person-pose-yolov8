@@ -106,3 +106,28 @@ def test_batched_run_writes_the_same_video_as_the_unbatched_run(tmp_path):
     assert len(outs[0]) == 7
     for other in outs[1:]:
         assert len(other) == 7 and all(np.array_equal(a, b) for a, b in zip(outs[0], other))
+
+
+def test_tracking_run_draws_the_same_track_id_on_every_frame(tmp_path, monkeypatch):
+    drawn = []
+    real_render = runner.render_detections
+
+    def spy(frame, detections, track_ids=None):
+        drawn.append(None if track_ids is None else track_ids.tolist())
+        return real_render(frame, detections, track_ids)
+
+    monkeypatch.setattr(runner, "render_detections", spy)
+    src = write_clip(tmp_path / "in.mp4", n=5)
+    runner.run_sliding_window(src, str(tmp_path / "o.mp4"), BlobModel(), 640, 0.2, PoseConfig(), batch_frames=2,
+                              tracker=PersonTracker(min_hits=1))
+    assert len(drawn) == 5 and all(ids == [1] for ids in drawn)  # one person, one ID, on all frames
+
+
+def test_run_without_tracker_draws_no_track_ids(tmp_path, monkeypatch):
+    drawn = []
+    real_render = runner.render_detections
+    monkeypatch.setattr(runner, "render_detections",
+                        lambda frame, dets, ids=None: drawn.append(ids) or real_render(frame, dets, ids))
+    src = write_clip(tmp_path / "in.mp4", n=3)
+    runner.run_sliding_window(src, str(tmp_path / "o.mp4"), BlobModel(), 64, 0.2, PoseConfig())
+    assert drawn == [None, None, None]
