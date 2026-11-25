@@ -75,7 +75,12 @@ def run_sliding_window(source: str, output: str, model: Any, window_size: int, o
                 records.append(stats.frame_record(start_frame + done, dets))
                 done += 1
             video.print_progress(done, max_frames)
+    seconds = time.perf_counter() - started
     print(f"\nProcessed {done} frame(s) -> {output}")
+    if stats_path is not None:
+        summary = stats.summarize(records, stats_settings or {}, seconds,
+                                  len(seen_ids) if tracker is not None else None)
+        stats.write_stats(stats_path, summary, records)
     return done
 
 
@@ -116,7 +121,11 @@ def run_dynamic_crop(source: str, output: str, det_model: Any, pose_model: Any, 
             person_boxes = found[0].boxes.xyxy.cpu().numpy()
             dets = pipeline.detect_dynamic_crops(pose_model, frame, person_boxes, padding, config, crop_imgsz)
             writer.write(render_detections(frame, dets))
+            records.append(stats.frame_record(start_frame + done, dets))
             done += 1
             video.print_progress(done, max_frames)
+    seconds = time.perf_counter() - started
     print(f"\nProcessed {done} frame(s) -> {output}")
+    if stats_path is not None:
+        stats.write_stats(stats_path, stats.summarize(records, stats_settings or {}, seconds), records)
     return done

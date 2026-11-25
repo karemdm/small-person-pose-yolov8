@@ -88,7 +88,10 @@ def run(weights: str, source: str, device: str, slice_size: int, overlap: float,
                 break
     if view_img:
         cv2.destroyAllWindows()
+    seconds = time.perf_counter() - started
     print(f"\nProcessed {done} frame(s)" + (f" -> {output}" if output else ""))
+    if stats_path is not None:
+        stats.write_stats(stats_path, stats.summarize(records, stats_settings or {}, seconds), records)
     return done
 
 
