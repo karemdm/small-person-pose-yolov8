@@ -1,45 +1,96 @@
 # small-person-pose-yolov8
 
-Experiments for **detecting small or distant people and estimating their pose in high-resolution video** with YOLOv8.
-On a full high-resolution frame, far-away people shrink to a few pixels after the model resizes the image. These scripts work around that by running the model on **tiles** (sliding windows) or on **dynamic crops** around each person, then mapping the results back to the original frame.
+Command-line tools for **detecting small or distant people and estimating their pose in high-resolution video** with YOLOv8.
+On a full high-resolution frame, far-away people shrink to a few pixels after the model resizes the image. These tools work around that by running the model on **tiles** (sliding windows) or on **dynamic crops** around each person, then mapping the results back to the original frame.
 
 ## Approaches
 
 | Script | Approach | Output |
 |---|---|---|
-| `sliding_window_pose.py` | Splits each frame into overlapping tiles, runs YOLOv8-pose on each tile, shifts boxes and keypoints back to frame coordinates and merges duplicates with NMS (IoU 0.5). | boxes + keypoints |
-| `sliding_window_pose_batch.py` | Same as above, but buffers 16 frames and sends all their tiles to the model in one call. | boxes + keypoints |
-| `sliding_window_pose_sort.py` | Batched sliding window + [SORT](https://github.com/abewley/sort) tracking, which gives each person a persistent ID (SORT tracks are matched back to the detections by IoU ≥ 0.3; only confirmed tracks are drawn). | boxes + keypoints + track IDs |
-| `dynamic_crop_pose.py` | Two stages: YOLOv8x detects people on the full frame (`imgsz=1280`), then YOLOv8-pose runs on a padded crop (50 px) around each person and the keypoints are put back into the frame. | boxes + keypoints |
-| `sahi_sliced_detection.py` | Baseline with [SAHI](https://github.com/obss/sahi) sliced inference (512 × 512 slices, 20 % overlap). | boxes only |
+| `sliding_window_pose.py` | Splits each frame into overlapping tiles, runs YOLOv8-pose on the tiles, shifts boxes and keypoints back to frame coordinates and merges duplicates with NMS (default IoU 0.5). One frame at a time. | boxes + keypoints |
+| `sliding_window_pose_batch.py` | Same as above, but the tiles of `--batch-size` frames (default 16) are sent to the model together. | boxes + keypoints |
+| `sliding_window_pose_sort.py` | Batched sliding window + [SORT](https://github.com/abewley/sort) tracking, which gives each person a persistent ID. SORT returns filtered boxes, so they are matched back to the detections one-to-one by IoU >= 0.3; only detections that belong to a confirmed track are drawn. | boxes + keypoints + track IDs |
+| `dynamic_crop_pose.py` | Two stages: YOLOv8x detects people on the full frame (`--det-imgsz`, default 1280), then YOLOv8-pose runs on a padded crop (`--padding`, default 50 px) around each person. Keypoints are put back into the frame and duplicates (a neighbour inside the padding) are merged with NMS. | boxes + keypoints |
+| `sahi_sliced_detection.py` | Baseline with [SAHI](https://github.com/obss/sahi) sliced inference (512 x 512 slices, 20 % overlap by default). | boxes only |
+
+### Sliding window (`sliding_window_pose.py`, `sliding_window_pose_batch.py`)
 
 ```mermaid
 flowchart LR
-    A["Frame"] --> B["Tiles / crops"]
-    B --> C["YOLOv8-pose"]
-    C --> D["Shift to frame<br/>coordinates"]
-    D --> E["NMS merge"]
-    E --> F["SORT tracking<br/>(optional)"]
+    A["Frame"] --> B["Tiles<br/>(last row/column flush<br/>with the border)"]
+    B --> C["YOLOv8-pose<br/>predict() per tile batch"]
+    C --> D["Per-person keypoint filter"]
+    D --> E["Shift to frame<br/>coordinates"]
+    E --> F["NMS merge<br/>(boxes + keypoints)"]
     F --> G["Annotated video"]
+```
+
+### Sliding window + SORT (`sliding_window_pose_sort.py`)
+
+```mermaid
+flowchart LR
+    A["Merged detections<br/>of one frame"] --> B["SORT update<br/>[x1,y1,x2,y2,score]"]
+    B --> C["Match tracks to<br/>detections by IoU"]
+    C --> D["Draw boxes, keypoints<br/>and track IDs"]
+    A -. "no detections" .-> E["SORT update with<br/>empty array (ages tracks)"]
+```
+
+### Dynamic crop (`dynamic_crop_pose.py`)
+
+```mermaid
+flowchart LR
+    A["Frame"] --> B["YOLOv8 detector<br/>(person, full frame)"]
+    B --> C["Pad + clip each box<br/>to the frame"]
+    C --> D["YOLOv8-pose<br/>on every crop"]
+    D --> E["Shift to frame<br/>coordinates"]
+    E --> F["NMS merge"]
+    F --> G["Annotated video"]
+```
+
+### SAHI baseline (`sahi_sliced_detection.py`)
+
+```mermaid
+flowchart LR
+    A["Frame"] --> B["SAHI slicing<br/>+ YOLOv8"]
+    B --> C["SAHI postprocess<br/>(GREEDYNMM, IOS)"]
+    C --> D["Boxes drawn on frame"]
+    D --> E["Optional: window / video"]
 ```
 
 ## Installation
 
-Requires Python 3.9+ and an NVIDIA GPU with CUDA (see *Notes*).
+Requires Python 3.9 or newer. A GPU is optional: everything runs on the CPU (much slower) when no CUDA device is available.
 
-```bash
+**Windows (PowerShell)**
+
+```powershell
 python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# macOS / Linux
-source .venv/bin/activate
-
-# first install the PyTorch build that matches your CUDA version:
-# https://pytorch.org/get-started/locally/
-pip install -r requirements.txt
+.venv\Scripts\Activate.ps1
 ```
 
+If PowerShell blocks the activation script, run `Set-ExecutionPolicy -Scope Process RemoteSigned` once in that window.
+
+**macOS / Linux**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Then install PyTorch and the requirements.
+
+- **CPU only** (any OS):
+  ```bash
+  pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+  pip install -r requirements.txt
+  ```
+- **NVIDIA GPU**: first install the PyTorch build that matches your CUDA version from <https://pytorch.org/get-started/locally/>, then `pip install -r requirements.txt`.
+
+macOS has no CUDA, so use the CPU path there.
+
 YOLOv8 weights (`yolov8n-pose.pt`, `yolov8x.pt`) are downloaded automatically by Ultralytics on first run.
+
+To run the tests: `pip install -r requirements-dev.txt` and then `python -m pytest`.
 
 ## Usage
 
@@ -60,40 +111,97 @@ python dynamic_crop_pose.py --source video.mp4 --output out.mp4 --det-weights yo
 python sahi_sliced_detection.py --source video.mp4 --save-img
 ```
 
-### Arguments of the sliding-window scripts
+By default every script processes the whole video, on CUDA if available and otherwise on the CPU. To try settings quickly, process a short range:
 
-| Argument | Default | Description |
-|---|---|---|
-| `--source` | *(required)* | input video |
-| `--output` | `processed_video.mp4` | output video |
-| `--weights` | `yolov8n-pose.pt` | YOLOv8 pose weights |
-| `--window-size` | `640` | tile size in pixels |
-| `--overlap` | `0.2` | overlap between tiles (0–1) |
+```bash
+python sliding_window_pose.py --source video.mp4 --output test.mp4 --start-frame 300 --max-frames 30 --device cpu
+```
 
-`dynamic_crop_pose.py` takes `--source` (required), `--output` (default `./output_video.mp4`), `--det-weights` (default `yolov8x.pt`) and `--pose-weights` (default `yolov8n-pose.pt`).
-`sahi_sliced_detection.py` takes `--source` (required), `--weights` (default `yolov8n-pose.pt`), `--view-img`, `--save-img` and `--exist-ok`.
+Exit codes: 0 on success, 1 for an error reported on stderr (invalid value, unreadable video, output equal to the input, CUDA requested but not available), 2 for a command-line syntax error.
+
+### Arguments
+
+`x` = the script takes the argument, `-` = it does not. SW = `sliding_window_pose.py`, BATCH = `sliding_window_pose_batch.py`, SORT = `sliding_window_pose_sort.py`, CROP = `dynamic_crop_pose.py`, SAHI = `sahi_sliced_detection.py`.
+
+| Argument | Default | Description | SW | BATCH | SORT | CROP | SAHI |
+|---|---|---|---|---|---|---|---|
+| `--source` | *(required)* | input video | x | x | x | x | x |
+| `--output` | `processed_video.mp4` (`output_video.mp4` for CROP) | output video; must differ from the input, folders are created | x | x | x | x | - |
+| `--weights` | `yolov8n-pose.pt` | YOLOv8 pose weights (SAHI uses only the boxes) | x | x | x | - | x |
+| `--det-weights` | `yolov8x.pt` | person detector (stage 1) | - | - | - | x | - |
+| `--pose-weights` | `yolov8n-pose.pt` | pose model for the crops (stage 2) | - | - | - | x | - |
+| `--window-size` | `640` | tile size in pixels (> 0) | x | x | x | - | - |
+| `--overlap` | `0.2` | overlap between tiles, `0 <= x < 1` (SAHI: slice overlap) | x | x | x | - | x |
+| `--slice-size` | `512` | SAHI slice size in pixels | - | - | - | - | x |
+| `--batch-size` | `16` | frames whose tiles go to the model together | - | x | x | - | - |
+| `--start-frame` | `0` | first frame to process | x | x | x | x | x |
+| `--max-frames` | all frames | number of frames to process | x | x | x | x | x |
+| `--device` | `auto` | `auto` (CUDA if available, else CPU), `cpu`, `cuda`, `cuda:N` or a GPU index | x | x | x | x | x |
+| `--conf` | `0.3` (`0.2` for CROP) | pose confidence threshold | x | x | x | x | x |
+| `--iou` | `0.8` (`0.5` for CROP) | NMS IoU inside the model, per tile / crop | x | x | x | x | - |
+| `--merge-iou` | `0.5` | NMS IoU that merges the tiles / crops of one frame | x | x | x | x | - |
+| `--min-keypoints` | `2` | visible keypoints a person needs to be kept (0 keeps all) | x | x | x | x | - |
+| `--kpt-conf` | `0.0` | a keypoint counts as visible above this confidence | x | x | x | x | - |
+| `--tile-batch` | `32` | tiles / crops sent to the model per call (lower it if memory runs out) | x | x | x | x | - |
+| `--max-age` | `1` | SORT: frames a track survives without a detection | - | - | x | - | - |
+| `--min-hits` | `3` | SORT: detections needed before a track is drawn | - | - | x | - | - |
+| `--padding` | `50` | pixels added around each person before cropping | - | - | - | x | - |
+| `--det-conf` | `0.25` | detector confidence | - | - | - | x | - |
+| `--det-imgsz` | `1280` | detector inference size | - | - | - | x | - |
+| `--crop-imgsz` | `128` | pose inference size of each crop | - | - | - | x | - |
+| `--view-img` | off | show the frames in a window (press `q` to stop) | - | - | - | - | x |
+| `--save-img` | off | write the video to `ultralytics_results_with_pose/exp*/<name>.mp4` | - | - | - | - | x |
+| `--exist-ok` | off | reuse `exp` instead of creating `exp2`, `exp3`, ... | - | - | - | - | x |
+
+## Samples
+
+*To be added: a public sample clip and how to obtain it.*
+
+## Results
+
+*To be added: output clips and a comparison of the approaches.*
 
 ## Notes and limitations
 
-These are research scripts, not a packaged library.
-
-- **The frame range is fixed in the code.** All scripts start at frame 500. The sliding-window and SAHI scripts process 100 frames (500–599), and `dynamic_crop_pose.py` processes 800 frames (500–1299). To change this, edit `cap.set(cv2.CAP_PROP_POS_FRAMES, 500)` and the `frame_number ==` check (it counts processed frames, not the absolute frame index).
-- **A GPU is assumed.** Inference uses `device=0`, and `dynamic_crop_pose.py` creates tensors on `cuda:0`.
-- `sliding_window_pose.py` and `sliding_window_pose_batch.py` call `model.track()` on the tiles, but the per-tile track IDs are discarded (they are not meaningful across tiles); use `sliding_window_pose_sort.py` for IDs.
-- Only tiles where at least one person has 2 or more visible keypoints contribute detections.
-- If the input video reports 0 FPS, the output is written at 30 FPS.
-- `sahi_sliced_detection.py` calls `download_yolov8s_model()`, which saves the YOLOv8s **detection** model as `models/<weights>` when that file does not exist yet. In that case it draws person boxes only, without keypoints. The video is saved to `ultralytics_results_with_pose/exp*/` only when `--save-img` is passed. The script uses the SAHI 0.11-style API (`sahi.utils.yolov8`, `model_type='yolov8'`); newer SAHI releases may have renamed these, in which case pin an older `sahi` version.
+- **Frame range.** `--start-frame` is the absolute frame index (seeking is done by the video backend and can be approximate for some codecs); `--max-frames` counts processed frames. A start frame at or past the end of a video of known length is an error.
+- **Tiles.** The stride is `floor(window * (1 - overlap))`. The last tile of each row and column is moved back so that it ends exactly at the frame border (it overlaps its neighbour more instead of being a thin sliver), and no tile is clipped. A frame smaller than the window is processed as a single tile. Each tile is resized by the model to its own inference size (640 by default); the returned coordinates are already in tile pixels, so shifting by the tile origin is enough. A window larger than 640 is therefore downscaled before inference.
+- **Cut people.** A person cut by a tile border produces a partial box; NMS only removes it if it overlaps the full box by more than `--merge-iou`. Keep the overlap larger than a typical person.
+- **Keypoint filter.** A keypoint is visible if it is not exactly (0, 0) and its confidence is above `--kpt-conf`. The filter is applied per person (a person is dropped if fewer than `--min-keypoints` are visible). Earlier versions of these scripts decided per tile, counted coordinates instead of keypoints, and ignored confidence. With the default `--kpt-conf 0.0` the filter removes few people; raise it to be stricter.
+- **Inference calls.** All scripts call `model.predict()` on the tiles (`model.track()` would run a tracker across unrelated tiles). Use `sliding_window_pose_sort.py` for IDs. A larger `--tile-batch` uses more memory.
+- **Merging.** NMS is class-agnostic (only the person class exists) and keypoints stay attached to their box.
+- **SORT.** The tracker is updated once per frame, also when a frame has no detections, and starts numbering at 1 on every run. SORT reports every track during its first `--min-hits` frames; afterwards a track must have `--min-hits` consecutive matches. With `--max-age 1` a track is not drawn on a frame where its person was missed.
+- **Dynamic crop.** Crops are resized to `--crop-imgsz` (128 by default), so a large person is downscaled strongly; raise it for close-up people. Only the pose-model boxes are drawn, so a person found by the detector but not by the pose model is not shown.
+- **FPS.** If the input video reports 0, negative or invalid FPS, the output is written at 30 FPS. Output is `mp4v`.
+- **Resources.** The input and output videos are released also when an error occurs.
+- **SAHI baseline.** It requires `sahi` (tested with 0.14.1). The old `sahi.utils.yolov8.download_yolov8s_model` helper no longer exists and was removed: the weights given by `--weights` are loaded directly (Ultralytics downloads known names). SAHI draws person boxes only, also with pose weights. The output folder and writer are created only with `--save-img`.
 
 ## Project structure
 
 ```
-sliding_window_pose.py         # sliding-window pose estimation (+ helpers shared by the two scripts below)
+sliding_window_pose.py         # sliding window, one frame at a time
 sliding_window_pose_batch.py   # batched sliding window
 sliding_window_pose_sort.py    # batched sliding window + SORT
 dynamic_crop_pose.py           # detector + dynamic crop + pose
 sahi_sliced_detection.py       # SAHI baseline
 sort.py                        # SORT tracker (third-party, see below)
+tilepose/                      # shared code used by the scripts
+    cli.py                     #   shared command-line options and validation
+    detections.py              #   boxes + keypoints container, NMS merge, keypoint filter
+    device.py                  #   --device resolution (CUDA / CPU)
+    geometry.py                #   coordinate shifts, IoU, NMS, crop padding
+    pipeline.py                #   model calls on tiles and crops
+    render.py                  #   drawing
+    runner.py                  #   video loops
+    tiling.py                  #   tile generation
+    tracking.py                #   SORT wrapper and track-to-detection matching
+    video.py                   #   video IO, frame range, FPS fallback
+tests/                         # pytest suite (synthetic data only, no model weights)
+pytest.ini
 requirements.txt
+requirements-dev.txt
+LICENSE
+README.md
+.gitignore
 ```
 
 ## Credits and license
