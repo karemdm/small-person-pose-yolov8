@@ -12,7 +12,12 @@ from tilepose.pipeline import PoseConfig
 
 
 def add_io_args(parser: argparse.ArgumentParser, default_output: str = "processed_video.mp4") -> None:
-    """Add ``--source`` and ``--output``."""
+    """Add ``--source`` and ``--output``.
+
+    Args:
+        parser: Parser to extend.
+        default_output: Default value of ``--output``.
+    """
     parser.add_argument("--source", required=True, help="input video path")
     parser.add_argument("--output", default=default_output, help="output video path (default: %(default)s)")
 

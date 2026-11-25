@@ -20,6 +20,9 @@ def frame_batches(frames: Iterable[np.ndarray], size: int) -> Iterator[list[np.n
         frames: Frame iterator.
         size: Batch size (> 0).
 
+    Yields:
+        Lists of consecutive frames.
+
     Raises:
         ValueError: If ``size`` is not positive.
     """

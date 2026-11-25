@@ -13,7 +13,14 @@ NUM_KEYPOINTS = 17  # COCO person keypoints, as predicted by YOLOv8-pose
 
 
 def _to_numpy(value: Any) -> np.ndarray:
-    """Convert a torch tensor or array-like to a float32 numpy array."""
+    """Convert a torch tensor or array-like to a float32 numpy array.
+
+    Args:
+        value: Torch tensor or array-like.
+
+    Returns:
+        A float32 numpy array.
+    """
     if hasattr(value, "detach"):
         value = value.detach().cpu().numpy()
     return np.asarray(value, dtype=np.float32)
@@ -55,18 +62,41 @@ class Detections:
         return cls(np.concatenate([xyxy, conf, cls_id], axis=1), keypoints)
 
     def shifted(self, x_offset: float, y_offset: float) -> "Detections":
-        """Return the detections moved from tile/crop coordinates to frame coordinates."""
+        """Return the detections moved from tile/crop coordinates to frame coordinates.
+
+    Args:
+        x_offset: Horizontal origin of the tile/crop in the frame.
+        y_offset: Vertical origin of the tile/crop in the frame.
+
+    Returns:
+        New detections in frame coordinates.
+    """
         return Detections(
             geometry.shift_boxes(self.boxes, x_offset, y_offset),
             geometry.shift_keypoints(self.keypoints, x_offset, y_offset),
         )
 
     def select(self, index: np.ndarray) -> "Detections":
-        """Return the subset given by integer indices or a boolean mask."""
+        """Return the subset given by integer indices or a boolean mask.
+
+    Args:
+        index: Integer indices or boolean mask over the detections.
+
+    Returns:
+        The selected detections (boxes and keypoints together).
+    """
         return Detections(self.boxes[index], self.keypoints[index])
 
     def with_min_keypoints(self, min_visible: int, kpt_conf: float = 0.0) -> "Detections":
-        """Drop the people with fewer than ``min_visible`` visible keypoints (decided per person)."""
+        """Drop the people with fewer than ``min_visible`` visible keypoints (decided per person).
+
+    Args:
+        min_visible: Visible keypoints a person needs (0 or less keeps everyone).
+        kpt_conf: A keypoint is visible only above this confidence.
+
+    Returns:
+        The kept detections.
+    """
         if len(self) == 0 or min_visible <= 0:
             return self
         counts = geometry.visible_keypoint_counts(self.keypoints, kpt_conf)
@@ -74,7 +104,14 @@ class Detections:
 
     @staticmethod
     def concat(items: list["Detections"]) -> "Detections":
-        """Concatenate several detection sets (an empty list gives an empty set)."""
+        """Concatenate several detection sets (an empty list gives an empty set).
+
+    Args:
+        items: Detection sets to join.
+
+    Returns:
+        One set with all the people.
+    """
         items = [d for d in items if len(d) > 0]
         if not items:
             return Detections()
@@ -84,7 +121,14 @@ class Detections:
         )
 
     def nms(self, iou_threshold: float = 0.5) -> "Detections":
-        """Remove duplicate people with class-agnostic NMS; keypoints follow their boxes."""
+        """Remove duplicate people with class-agnostic NMS; keypoints follow their boxes.
+
+    Args:
+        iou_threshold: Boxes whose IoU with a kept box is greater than this are dropped.
+
+    Returns:
+        The kept detections, highest confidence first.
+    """
         if len(self) == 0:
             return self
         keep = geometry.nms(self.boxes[:, :4], self.boxes[:, 4], iou_threshold)

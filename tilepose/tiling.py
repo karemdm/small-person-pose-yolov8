@@ -71,7 +71,15 @@ def generate_tiles(height: int, width: int, window_size: int, overlap: float) ->
 
 
 def crop_tiles(frame: np.ndarray, tiles: Sequence[tuple[int, int, int, int]]) -> list[np.ndarray]:
-    """Cut the tiles out of a frame as contiguous arrays."""
+    """Cut the tiles out of a frame as contiguous arrays.
+
+    Args:
+        frame: Image ``(H, W, C)``.
+        tiles: ``(x1, y1, x2, y2)`` rectangles inside the frame.
+
+    Returns:
+        One contiguous array per tile.
+    """
     return [np.ascontiguousarray(frame[y1:y2, x1:x2]) for x1, y1, x2, y2 in tiles]
 
 
@@ -81,6 +89,9 @@ def chunked(items: Sequence[T], size: int) -> Iterator[Sequence[T]]:
     Args:
         items: Sequence to split.
         size: Maximum chunk length (> 0).
+
+    Yields:
+        Consecutive slices of ``items``.
 
     Raises:
         ValueError: If ``size`` is not positive.

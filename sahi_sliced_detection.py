@@ -114,7 +114,14 @@ def execute(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point; returns the process exit code."""
+    """Entry point.
+
+    Args:
+        argv: Arguments (default: ``sys.argv[1:]``).
+
+    Returns:
+        The process exit code (0 on success, 1 on a reported error).
+    """
     return cli.run_main(execute, parse_opt(argv))
 
 

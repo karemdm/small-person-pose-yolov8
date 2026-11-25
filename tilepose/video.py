@@ -126,7 +126,11 @@ class FrameWriter:
 
     @property
     def frames_opened(self) -> bool:
-        """True once the first frame has been written."""
+        """Whether the first frame has been written.
+
+        Returns:
+            True once the output file has been opened.
+        """
         return self.writer is not None
 
     def write(self, frame: np.ndarray) -> None:
