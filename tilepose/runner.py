@@ -86,7 +86,7 @@ def run_sliding_window(source: str, output: str, model: Any, window_size: int, o
 
 def run_dynamic_crop(source: str, output: str, det_model: Any, pose_model: Any, config: PoseConfig,
                      padding: int = 50, det_conf: float = 0.25, det_iou: float = 0.5, det_imgsz: int = 1280,
-                     crop_imgsz: int | None = 128, start_frame: int = 0, max_frames: int | None = None,
+                     crop_imgsz: int | None = 256, start_frame: int = 0, max_frames: int | None = None,
                      stats_path: str | None = None, stats_settings: dict[str, Any] | None = None) -> int:
     """Detector on the full frame, then the pose model on a padded crop around each person.
 

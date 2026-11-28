@@ -27,7 +27,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--padding", type=int, default=50, help="pixels added around each person (default: %(default)s)")
     parser.add_argument("--det-conf", type=float, default=0.25, help="detector confidence (default: %(default)s)")
     parser.add_argument("--det-imgsz", type=int, default=1280, help="detector inference size (default: %(default)s)")
-    parser.add_argument("--crop-imgsz", type=int, default=128,
+    parser.add_argument("--crop-imgsz", type=int, default=256,
                         help="pose inference size of each crop (default: %(default)s)")
     cli.add_frame_range_args(parser)
     cli.add_device_arg(parser)

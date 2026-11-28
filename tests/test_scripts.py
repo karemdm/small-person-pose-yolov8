@@ -30,7 +30,7 @@ def test_sliding_defaults(module):
 def test_dynamic_defaults():
     args = dynamic_crop_pose.parse_args(["--source", "v.mp4"])
     assert args.output == "output_video.mp4" and args.det_weights == "yolov8x.pt"
-    assert (args.padding, args.det_imgsz, args.crop_imgsz, args.conf, args.iou) == (50, 1280, 128, 0.2, 0.5)
+    assert (args.padding, args.det_imgsz, args.crop_imgsz, args.conf, args.iou) == (50, 1280, 256, 0.2, 0.5)
 
 
 @pytest.mark.parametrize("module", ALL)
