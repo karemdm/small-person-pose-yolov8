@@ -17,3 +17,16 @@ models/
 *.jpg
 runs/
 ultralytics_results_with_pose/
+
+# test and coverage artefacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# keep the public samples and result media (the rules above ignore media elsewhere)
+!samples/
+!samples/**
+!results/
+!results/**
+!docs/assets/
+!docs/assets/**
