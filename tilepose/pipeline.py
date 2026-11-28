@@ -37,6 +37,10 @@ class PoseConfig:
     kpt_conf: float = 0.0
 
 
+CROP_MATCH_IOU = 0.3
+"""Minimum IoU between a crop's pose box and the detector box it was cropped for."""
+
+
 def predict_batches(model: Any, images: Sequence[np.ndarray], config: PoseConfig, **predict_kwargs: Any) -> list[Detections]:
     """Run ``model.predict`` on many images in chunks and convert the results.
 
@@ -95,8 +99,9 @@ def detect_dynamic_crops(pose_model: Any, frame: np.ndarray, person_boxes: np.nd
                          config: PoseConfig, imgsz: int | None = None) -> Detections:
     """Run the pose model on a padded crop around each detected person.
 
-    Crops can contain neighbouring people, so the same person may be found in several crops;
-    the results are merged with NMS.
+    Top-down: one pose per detector box. A padded crop also shows parts of neighbours, which the pose model
+    returns as extra, partial people; only the pose that best matches the detector box (IoU >= ``CROP_MATCH_IOU``)
+    is kept. Overlapping detector boxes can still give the same pose twice, so the results are merged with NMS.
 
     Args:
         pose_model: Ultralytics pose model.
@@ -111,6 +116,7 @@ def detect_dynamic_crops(pose_model: Any, frame: np.ndarray, person_boxes: np.nd
     """
     height, width = frame.shape[:2]
     origins: list[tuple[int, int]] = []
+    targets: list[np.ndarray] = []
     crops: list[np.ndarray] = []
     for box in person_boxes:
         rect = geometry.padded_crop_box(box, padding, width, height)
@@ -118,8 +124,11 @@ def detect_dynamic_crops(pose_model: Any, frame: np.ndarray, person_boxes: np.nd
             continue
         x1, y1, x2, y2 = rect
         origins.append((x1, y1))
+        targets.append(np.asarray(box[:4], dtype=np.float32))
         crops.append(np.ascontiguousarray(frame[y1:y2, x1:x2]))
     kwargs = {} if imgsz is None else {"imgsz": imgsz}
-    parts = [det.shifted(x, y).with_min_keypoints(config.min_keypoints, config.kpt_conf)
-             for (x, y), det in zip(origins, predict_batches(pose_model, crops, config, **kwargs))]
+    found = predict_batches(pose_model, crops, config, **kwargs)
+    parts = [det.shifted(x, y).best_match(target, CROP_MATCH_IOU).with_min_keypoints(config.min_keypoints,
+                                                                                       config.kpt_conf)
+             for (x, y), target, det in zip(origins, targets, found)]
     return merge_detections(parts, config.merge_iou)

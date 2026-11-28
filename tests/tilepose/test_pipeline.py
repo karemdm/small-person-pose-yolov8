@@ -154,3 +154,26 @@ def test_no_tiling_baseline_sends_the_whole_frame_once_with_default_imgsz():
     out = pipeline.detect_sliding_window(model, [frame], 160, 0.2, PoseConfig())
     assert [n for n, _ in model.calls] == [1] and "imgsz" not in model.calls[0][1]
     assert len(out) == 1 and out[0].boxes[0, :4].tolist() == [20, 40, 40, 80]
+
+
+class CropModel:
+    """Fake pose model returning, for every crop, the full person plus a partial neighbour at the crop edge."""
+
+    def predict(self, images, **kwargs):
+        out = []
+        for image in images:
+            h, w = image.shape[:2]
+            xyxy = torch.tensor([[20, 20, w - 20, h - 20], [w - 12, 5, w, 30]], dtype=torch.float32)
+            boxes = SimpleNamespace(xyxy=xyxy, conf=torch.tensor([0.5, 0.9]), cls=torch.zeros(2))
+            kpts = torch.full((2, 17, 3), 0.9)
+            kpts[:, :, 0], kpts[:, :, 1] = 25.0, 25.0
+            out.append(SimpleNamespace(boxes=_Sized(boxes, 2), keypoints=SimpleNamespace(data=kpts)))
+        return out
+
+
+def test_dynamic_crops_keep_one_pose_per_detector_box():
+    frame = np.zeros((400, 400, 3), np.uint8)
+    boxes = np.array([[100, 100, 140, 200]], dtype=np.float32)
+    det = pipeline.detect_dynamic_crops(CropModel(), frame, boxes, 20, PoseConfig())
+    assert len(det) == 1
+    assert det.boxes[0, :4].tolist() == [100, 100, 140, 200]

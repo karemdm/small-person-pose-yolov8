@@ -102,6 +102,27 @@ class Detections:
         counts = geometry.visible_keypoint_counts(self.keypoints, kpt_conf)
         return self.select(counts >= min_visible)
 
+    def best_match(self, box: np.ndarray, min_iou: float) -> "Detections":
+        """Keep only the person whose box overlaps ``box`` the most.
+
+    Used by the dynamic crop: a padded crop also shows parts of neighbours, and the pose model returns
+    them as extra, partial people; only the pose of the person the crop was made for is kept.
+
+    Args:
+        box: Reference ``xyxy`` box (the detector box) in the same coordinates as the detections.
+        min_iou: Minimum IoU with ``box``; below it nothing is kept.
+
+    Returns:
+        At most one detection.
+    """
+        if len(self) == 0:
+            return self
+        overlaps = geometry.iou_matrix(np.asarray(box, dtype=np.float32)[None, :4], self.boxes[:, :4])[0]
+        best = int(np.argmax(overlaps))
+        if overlaps[best] < min_iou:
+            return self.select(np.zeros(len(self), dtype=bool))
+        return self.select(np.array([best]))
+
     @staticmethod
     def concat(items: list["Detections"]) -> "Detections":
         """Concatenate several detection sets (an empty list gives an empty set).

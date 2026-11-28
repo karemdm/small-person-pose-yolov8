@@ -85,3 +85,20 @@ def test_merge_empty():
     assert len(merge_detections([])) == 0
     assert len(merge_detections([Detections(), Detections()])) == 0
     assert len(Detections().nms()) == 0
+
+
+def two_people():
+    boxes = np.array([[10, 10, 30, 70, 0.6, 0], [28, 10, 40, 40, 0.9, 0]], dtype=np.float32)
+    keypoints = np.stack([kpts(17), kpts(17, offset=1)]).astype(np.float32)
+    return Detections(boxes, keypoints)
+
+
+def test_best_match_keeps_the_person_of_the_reference_box():
+    kept = two_people().best_match(np.array([11, 11, 31, 69]), 0.3)
+    assert len(kept) == 1 and kept.boxes[0, :4].tolist() == [10, 10, 30, 70]
+    assert kept.keypoints.shape == (1, 17, 3)
+
+
+def test_best_match_below_min_iou_keeps_nothing():
+    assert len(two_people().best_match(np.array([200, 200, 220, 260]), 0.3)) == 0
+    assert len(Detections().best_match(np.array([0, 0, 1, 1]), 0.3)) == 0
