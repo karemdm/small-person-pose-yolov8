@@ -155,7 +155,7 @@ Exit codes: 0 on success, 1 for an error reported on stderr (invalid value, unre
 | `--padding` | `50` | pixels added around each person before cropping | - | - | - | x | - |
 | `--det-conf` | `0.25` | detector confidence | - | - | - | x | - |
 | `--det-imgsz` | `1280` | detector inference size | - | - | - | x | - |
-| `--crop-imgsz` | `128` | pose inference size of each crop | - | - | - | x | - |
+| `--crop-imgsz` | `256` | pose inference size of each crop | - | - | - | x | - |
 | `--view-img` | off | show the frames in a window (press `q` to stop) | - | - | - | - | x |
 | `--save-img` | off | write the video to `ultralytics_results_with_pose/exp*/<name>.mp4` | - | - | - | - | x |
 | `--exist-ok` | off | reuse `exp` instead of creating `exp2`, `exp3`, ... | - | - | - | - | x |
@@ -184,11 +184,31 @@ With `--stats PATH` a script writes a JSON file when the run finishes (it is not
 
 ## Samples
 
-*To be added: a public sample clip and how to obtain it.*
+[`samples/shinjuku_10s.mp4`](samples/shinjuku_10s.mp4): 10 s of the Shinjuku scramble crossing at night, filmed from high above, with about a hundred small people crossing at once. Source and how it was cut: [`samples/README.md`](samples/README.md).
 
 ## Results
 
-*To be added: output clips and a comparison of the approaches.*
+People per frame on the Shinjuku sample (300 frames), from the `--stats` files in [`results/`](results/) (commands in [`results/README.md`](results/README.md)). "Small" = box shorter than 64 px; "with pose" = at least 5 keypoints of confidence 0.5 or more.
+
+| Run | People (mean / max) | Small (mean) | With pose (mean) | Video |
+|---|---|---|---|---|
+| No tiling (whole frame, plain YOLOv8n-pose) | 0.0 / 1 | 0.0 | 0.0 | [`shinjuku_fullframe.mp4`](results/shinjuku_fullframe.mp4) |
+| Sliding window (640 px, overlap 0.2) | 15.1 / 23 | 1.0 | 14.8 | [`shinjuku_sliding_window.mp4`](results/shinjuku_sliding_window.mp4) |
+| Sliding window + SORT, `--max-age 1` (240 track IDs) | 10.1 / 22 | 0.5 | 10.0 | - |
+| Sliding window + SORT, `--max-age 15` (109 track IDs) | 10.7 / 22 | 0.5 | 10.5 | [`shinjuku_sort_max_age15.mp4`](results/shinjuku_sort_max_age15.mp4) |
+| Dynamic crop, `--crop-imgsz 128` | 25.5 / 42 | 0.9 | 25.5 | - |
+| Dynamic crop (defaults: detector 1280 px, crops 256 px) | 50.4 / 67 | 10.9 | 50.3 | [`shinjuku_dynamic_crop.mp4`](results/shinjuku_dynamic_crop.mp4) |
+| Dynamic crop, `--det-imgsz 1920 --det-conf 0.15` | 102.9 / 132 | 37.8 | 102.4 | [`shinjuku_dynamic_crop_det1920.mp4`](results/shinjuku_dynamic_crop_det1920.mp4) |
+| SAHI (boxes only, no keypoints) | 42.7 / 67 | 1.9 | - | - |
+
+What the numbers show:
+
+- **Plain YOLOv8n-pose finds almost nobody** in this view: the people are a few dozen pixels tall once the frame is resized to 640. Tiling alone raises it to about 15 per frame.
+- **`yolov8n-pose` is the limit of the one-stage scripts.** It was trained mostly on people seen from the side; from this steep, top-down camera it misses many people even inside a single tile. The dynamic crop uses a stronger detector (`yolov8x`) to find people first, and the pose model only has to place keypoints, so it finds several times more.
+- **Crop size.** 256 px crops find twice as many people as 128 px crops, which is why 256 is the default.
+- **Detector size.** On dense, distant crowds the detector is the bottleneck: at 1920 px and confidence 0.15 it finds about twice as many people as at the default 1280 px / 0.25, at a much higher cost per frame.
+- **SORT.** `--max-age 1` (the default) ends a track as soon as one frame misses the person, so the same people get new IDs again and again (240 IDs in 10 s). `--max-age 15` (half a second at 30 FPS) keeps them (109 IDs). Use a higher `--max-age` for crowded scenes. `--min-hits 3` hides a new track during its first frames (except at the very start of the video), so SORT draws fewer people than the plain sliding window.
+- **Visual check.** Frame 150 of the dynamic-crop videos was checked by eye: every skeleton is on a real person, with one skeleton per person. People in dark clothing and people partly hidden by others are still missed, so the counts are lower than the real crowd (roughly a hundred or more people in that frame).
 
 ## Notes and limitations
 
@@ -199,7 +219,7 @@ With `--stats PATH` a script writes a JSON file when the run finishes (it is not
 - **Inference calls.** All scripts call `model.predict()` on the tiles (`model.track()` would run a tracker across unrelated tiles). Use `sliding_window_pose_sort.py` for IDs. A larger `--tile-batch` uses more memory.
 - **Merging.** NMS is class-agnostic (only the person class exists) and keypoints stay attached to their box.
 - **SORT.** The tracker is updated once per frame, also when a frame has no detections, and starts numbering at 1 on every run. SORT reports every track during its first `--min-hits` frames; afterwards a track must have `--min-hits` consecutive matches. With `--max-age 1` a track is not drawn on a frame where its person was missed.
-- **Dynamic crop.** The crop box is the detector box rounded outwards to whole pixels, plus `--padding`, clipped to the frame (earlier versions truncated). The crops of one frame have different sizes and are sent to `predict()` together (up to `--tile-batch` per call), so the model letterboxes them to a common square; results can differ slightly from running one crop per call. Crops are resized to `--crop-imgsz` (128 by default), so a large person is downscaled strongly; raise it for close-up people. A padded crop also shows parts of neighbouring people, which the pose model returns as extra, partial people; each crop keeps only the pose whose box has the highest IoU with its detector box (at least 0.3, `CROP_MATCH_IOU` in `tilepose/pipeline.py`), so the number of poses never exceeds the number of detector boxes. Only the pose-model boxes are drawn, so a person found by the detector but not by the pose model is not shown.
+- **Dynamic crop.** The crop box is the detector box rounded outwards to whole pixels, plus `--padding`, clipped to the frame (earlier versions truncated). The crops of one frame have different sizes and are sent to `predict()` together (up to `--tile-batch` per call), so the model letterboxes them to a common square; results can differ slightly from running one crop per call. Crops are resized to `--crop-imgsz` (256 by default; 128 found half as many people on the Shinjuku sample), so a large person is downscaled strongly; raise it for close-up people. A padded crop also shows parts of neighbouring people, which the pose model returns as extra, partial people; each crop keeps only the pose whose box has the highest IoU with its detector box (at least 0.3, `CROP_MATCH_IOU` in `tilepose/pipeline.py`), so the number of poses never exceeds the number of detector boxes. Only the pose-model boxes are drawn, so a person found by the detector but not by the pose model is not shown.
 - **FPS.** If the input video reports 0, negative or invalid FPS, the output is written at 30 FPS. Output is `mp4v`.
 - **Resources.** The input and output videos are released also when an error occurs.
 - **SAHI baseline.** It requires `sahi` (tested with 0.14.1). The old `sahi.utils.yolov8.download_yolov8s_model` helper no longer exists and was removed: the weights given by `--weights` are loaded directly (Ultralytics downloads known names). SAHI draws person boxes only, also with pose weights. The output folder and writer are created only with `--save-img`.
