@@ -1,0 +1,18 @@
+# Results
+
+All runs use [`samples/shinjuku_10s.mp4`](../samples/shinjuku_10s.mp4) (300 frames), the default `yolov8n-pose.pt` (and `yolov8x.pt` as the detector of the dynamic crop), and `--stats`. Each `.json` file has the per-frame counts and, under `summary.settings`, every argument of the run.
+
+| Video | Stats | Command |
+|---|---|---|
+| `shinjuku_fullframe.mp4` | `shinjuku_fullframe.json` | `python sliding_window_pose.py --source samples/shinjuku_10s.mp4 --output results/shinjuku_fullframe.mp4 --window-size 100000 --stats results/shinjuku_fullframe.json` |
+| `shinjuku_sliding_window.mp4` | `shinjuku_sliding_window.json` | `python sliding_window_pose.py --source samples/shinjuku_10s.mp4 --output results/shinjuku_sliding_window.mp4 --stats results/shinjuku_sliding_window.json` |
+| - | `shinjuku_sort_max_age1.json` | `python sliding_window_pose_sort.py --source samples/shinjuku_10s.mp4 --output sort.mp4 --batch-size 8 --stats results/shinjuku_sort_max_age1.json` |
+| `shinjuku_sort_max_age15.mp4` | `shinjuku_sort_max_age15.json` | same, with `--max-age 15` |
+| - | `shinjuku_dynamic_crop128.json` | `python dynamic_crop_pose.py --source samples/shinjuku_10s.mp4 --output crop128.mp4 --crop-imgsz 128 --stats results/shinjuku_dynamic_crop128.json` |
+| `shinjuku_dynamic_crop.mp4` | `shinjuku_dynamic_crop.json` | `python dynamic_crop_pose.py --source samples/shinjuku_10s.mp4 --output results/shinjuku_dynamic_crop.mp4 --stats results/shinjuku_dynamic_crop.json` |
+| `shinjuku_dynamic_crop_det1920.mp4` | `shinjuku_dynamic_crop_det1920.json` | same, with `--det-imgsz 1920 --det-conf 0.15` |
+| - | `shinjuku_sahi.json` | `python sahi_sliced_detection.py --source samples/shinjuku_10s.mp4 --stats results/shinjuku_sahi.json` (boxes only) |
+
+`sliding_window_pose_batch.py` gives the same detections as `sliding_window_pose.py` (same tiles, batched calls), so it has no separate result. The videos were re-encoded with H.264 (CRF 26) to keep the repository small.
+
+The summary of the counts is in the main [README](../README.md#results).
