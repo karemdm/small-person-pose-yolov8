@@ -117,7 +117,7 @@ python sliding_window_pose.py --source video.mp4 --output baseline.mp4 --window-
 
 **No-tiling baseline.** If `--window-size` is at least the longest side of the frame, the frame is a single tile that covers it entirely, so the model sees the whole frame once and resizes it to its own default inference size (640), exactly as plain YOLOv8-pose would. Use it as the reference to compare the tiled runs against (same `--stats` file format).
 
-By default every script processes the whole video from frame 0, on CUDA if available and otherwise on the CPU. (The earlier versions of the scripts had the range hard-coded: they started at frame 500 and processed 100 frames, or 800 for the dynamic-crop and SAHI scripts.) To try settings quickly, process a short range:
+By default every script processes the whole video from frame 0, on CUDA if available and otherwise on the CPU. To try settings quickly, process a short range:
 
 ```bash
 python sliding_window_pose.py --source video.mp4 --output test.mp4 --start-frame 300 --max-frames 30 --device cpu
@@ -215,14 +215,14 @@ What the numbers show:
 - **Frame range.** `--start-frame` is the absolute frame index (seeking is done by the video backend and can be approximate for some codecs); `--max-frames` counts processed frames. A start frame at or past the end of a video of known length is an error.
 - **Tiles.** The stride is `floor(window * (1 - overlap))`. The last tile of each row and column is moved back so that it ends exactly at the frame border (it overlaps its neighbour more instead of being a thin sliver), and no tile is clipped. A frame smaller than the window is processed as a single tile. Each tile is resized by the model to its own inference size (640 by default); the returned coordinates are already in tile pixels, so shifting by the tile origin is enough. A window larger than 640 is therefore downscaled before inference.
 - **Cut people.** A person cut by a tile border produces a partial box; NMS only removes it if it overlaps the full box by more than `--merge-iou`. Keep the overlap larger than a typical person.
-- **Keypoint filter.** A keypoint is visible if it is not exactly (0, 0) and its confidence is above `--kpt-conf`. The filter is applied per person (a person is dropped if fewer than `--min-keypoints` are visible). Earlier versions of these scripts decided per tile, counted coordinates instead of keypoints, and ignored confidence. With the default `--kpt-conf 0.0` the filter removes few people; raise it to be stricter.
+- **Keypoint filter.** A keypoint is visible if it is not exactly (0, 0) and its confidence is above `--kpt-conf`. The filter is applied per person (a person is dropped if fewer than `--min-keypoints` are visible). With the default `--kpt-conf 0.0` the filter removes few people; raise it to be stricter.
 - **Inference calls.** All scripts call `model.predict()` on the tiles (`model.track()` would run a tracker across unrelated tiles). Use `sliding_window_pose_sort.py` for IDs. A larger `--tile-batch` uses more memory.
 - **Merging.** NMS is class-agnostic (only the person class exists) and keypoints stay attached to their box.
 - **SORT.** The tracker is updated once per frame, also when a frame has no detections, and starts numbering at 1 on every run. SORT reports every track during its first `--min-hits` frames; afterwards a track must have `--min-hits` consecutive matches. With `--max-age 1` a track is not drawn on a frame where its person was missed.
-- **Dynamic crop.** The crop box is the detector box rounded outwards to whole pixels, plus `--padding`, clipped to the frame (earlier versions truncated). The crops of one frame have different sizes and are sent to `predict()` together (up to `--tile-batch` per call), so the model letterboxes them to a common square; results can differ slightly from running one crop per call. Crops are resized to `--crop-imgsz` (256 by default; 128 found half as many people on the Shinjuku sample), so a large person is downscaled strongly; raise it for close-up people. A padded crop also shows parts of neighbouring people, which the pose model returns as extra, partial people; each crop keeps only the pose whose box has the highest IoU with its detector box (at least 0.3, `CROP_MATCH_IOU` in `tilepose/pipeline.py`), so the number of poses never exceeds the number of detector boxes. Only the pose-model boxes are drawn, so a person found by the detector but not by the pose model is not shown.
+- **Dynamic crop.** The crop box is the detector box rounded outwards to whole pixels, plus `--padding`, clipped to the frame. The crops of one frame have different sizes and are sent to `predict()` together (up to `--tile-batch` per call), so the model letterboxes them to a common square; results can differ slightly from running one crop per call. Crops are resized to `--crop-imgsz` (256 by default; 128 found half as many people on the Shinjuku sample), so a large person is downscaled strongly; raise it for close-up people. A padded crop also shows parts of neighbouring people, which the pose model returns as extra, partial people; each crop keeps only the pose whose box has the highest IoU with its detector box (at least 0.3, `CROP_MATCH_IOU` in `tilepose/pipeline.py`), so the number of poses never exceeds the number of detector boxes. Only the pose-model boxes are drawn, so a person found by the detector but not by the pose model is not shown.
 - **FPS.** If the input video reports 0, negative or invalid FPS, the output is written at 30 FPS. Output is `mp4v`.
 - **Resources.** The input and output videos are released also when an error occurs.
-- **SAHI baseline.** It requires `sahi` (tested with 0.14.1). The old `sahi.utils.yolov8.download_yolov8s_model` helper no longer exists and was removed: the weights given by `--weights` are loaded directly (Ultralytics downloads known names). SAHI draws person boxes only, also with pose weights. The output folder and writer are created only with `--save-img`.
+- **SAHI baseline.** It requires `sahi` (tested with 0.14.1). The weights given by `--weights` are loaded directly (Ultralytics downloads known names). SAHI draws person boxes only, also with pose weights. The output folder and writer are created only with `--save-img`.
 
 ## Project structure
 
@@ -245,6 +245,8 @@ tilepose/                      # shared code used by the scripts
     tiling.py                  #   tile generation
     tracking.py                #   SORT wrapper and track-to-detection matching
     video.py                   #   video IO, frame range, FPS fallback
+samples/                       # input clip and its source
+results/                       # output videos, --stats JSON and commands
 tests/                         # pytest suite (synthetic data only, no model weights)
 pytest.ini
 requirements.txt
