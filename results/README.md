@@ -17,4 +17,6 @@ The runs used `--device cpu`; on a CUDA machine leave it out. On this 1920 px wi
 
 `sliding_window_pose_batch.py` gives the same detections as `sliding_window_pose.py` (same tiles, batched calls), so it has no separate result. The videos were re-encoded with H.264 (CRF 26) to keep the repository small.
 
+`docs/assets/demo.gif` (6 s, 640×360, 8 FPS) is a crop of the crossing from `shinjuku_dynamic_crop_det1920.mp4`, from 2 s.
+
 The summary of the counts is in the main [README](../README.md#results).

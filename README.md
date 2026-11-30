@@ -3,6 +3,8 @@
 Command-line tools for **detecting small or distant people and estimating their pose in high-resolution video** with YOLOv8.
 On a full high-resolution frame, far-away people shrink to a few pixels after the model resizes the image. These tools work around that by running the model on **tiles** (sliding windows) or on **dynamic crops** around each person, then mapping the results back to the original frame.
 
+![Dynamic crop on the Shinjuku crossing: a pose skeleton on each small person](docs/assets/demo.gif)
+
 ## Approaches
 
 | Script | Approach | Output |
@@ -245,6 +247,7 @@ tilepose/                      # shared code used by the scripts
     tiling.py                  #   tile generation
     tracking.py                #   SORT wrapper and track-to-detection matching
     video.py                   #   video IO, frame range, FPS fallback
+docs/assets/demo.gif           # demo animation used above
 samples/                       # input clip and its source
 results/                       # output videos, --stats JSON and commands
 tests/                         # pytest suite (synthetic data only, no model weights)
