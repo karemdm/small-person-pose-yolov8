@@ -90,3 +90,29 @@ def test_run_writes_box_stats(tmp_path, monkeypatch, fake_sahi):
 def test_stats_equal_to_source_exits_1(tmp_path):
     src = write_clip(tmp_path / "in.mp4")
     assert sahi_script.main(["--source", src, "--stats", src, "--device", "cpu"]) == 1
+
+
+def test_view_img_stops_on_q_and_closes_the_window(tmp_path, monkeypatch, fake_sahi):
+    src = write_clip(tmp_path / "in.mp4")
+    calls = {"show": 0, "destroy": 0}
+    monkeypatch.setattr(sahi_script.cv2, "imshow", lambda *a: calls.__setitem__("show", calls["show"] + 1))
+    monkeypatch.setattr(sahi_script.cv2, "waitKey", lambda ms: ord("q"))
+    monkeypatch.setattr(sahi_script.cv2, "destroyAllWindows", lambda: calls.__setitem__("destroy", 1))
+    assert sahi_script.run("w.pt", src, "cpu", 64, 0.2, 0.3, view_img=True) == 1
+    assert calls == {"show": 1, "destroy": 1}
+
+
+def test_view_img_window_is_closed_when_the_run_fails(tmp_path, monkeypatch, fake_sahi):
+    src = write_clip(tmp_path / "in.mp4")
+    closed = []
+    monkeypatch.setattr(sahi_script.cv2, "imshow", lambda *a: None)
+    monkeypatch.setattr(sahi_script.cv2, "waitKey", lambda ms: -1)
+    monkeypatch.setattr(sahi_script.cv2, "destroyAllWindows", lambda: closed.append(True))
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("model failed")
+
+    monkeypatch.setattr(sahi_script, "get_sliced_prediction", boom)
+    with pytest.raises(RuntimeError):
+        sahi_script.run("w.pt", src, "cpu", 64, 0.2, 0.3, view_img=True)
+    assert closed == [True]

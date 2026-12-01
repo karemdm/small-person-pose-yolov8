@@ -71,23 +71,25 @@ def run(weights: str, source: str, device: str, slice_size: int, overlap: float,
     done = 0
     records: list[dict[str, int]] = []
     started = time.perf_counter()
-    with video.open_video(source, output, start_frame) as (cap, writer):
-        for frame in video.iter_frames(cap, start_frame, max_frames):
-            result = get_sliced_prediction(frame, model, slice_height=slice_size, slice_width=slice_size,
-                                           overlap_height_ratio=overlap, overlap_width_ratio=overlap, verbose=0)
-            boxes, labels = extract_boxes(result.object_prediction_list)
-            draw_labeled_boxes(frame, boxes, labels)
-            records.append(stats.box_record(start_frame + done, boxes))
-            if view_img:
-                cv2.imshow(Path(source).stem, frame)
-            if writer is not None:
-                writer.write(frame)
-            done += 1
-            video.print_progress(done, max_frames)
-            if view_img and cv2.waitKey(1) & 0xFF == ord("q"):
-                break
-    if view_img:
-        cv2.destroyAllWindows()
+    try:
+        with video.open_video(source, output, start_frame) as (cap, writer):
+            for frame in video.iter_frames(cap, start_frame, max_frames):
+                result = get_sliced_prediction(frame, model, slice_height=slice_size, slice_width=slice_size,
+                                               overlap_height_ratio=overlap, overlap_width_ratio=overlap, verbose=0)
+                boxes, labels = extract_boxes(result.object_prediction_list)
+                draw_labeled_boxes(frame, boxes, labels)
+                records.append(stats.box_record(start_frame + done, boxes))
+                if view_img:
+                    cv2.imshow(Path(source).stem, frame)
+                if writer is not None:
+                    writer.write(frame)
+                done += 1
+                video.print_progress(done, max_frames)
+                if view_img and cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+    finally:
+        if view_img:
+            cv2.destroyAllWindows()  # also when an error stops the run
     seconds = time.perf_counter() - started
     print(f"\nProcessed {done} frame(s)" + (f" -> {output}" if output else ""))
     if stats_path is not None:
