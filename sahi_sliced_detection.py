@@ -74,7 +74,9 @@ def run(weights: str, source: str, device: str, slice_size: int, overlap: float,
     try:
         with video.open_video(source, output, start_frame) as (cap, writer):
             for frame in video.iter_frames(cap, start_frame, max_frames):
-                result = get_sliced_prediction(frame, model, slice_height=slice_size, slice_width=slice_size,
+                # SAHI takes RGB arrays (it flips them back to BGR for Ultralytics); OpenCV frames are BGR
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                result = get_sliced_prediction(rgb, model, slice_height=slice_size, slice_width=slice_size,
                                                overlap_height_ratio=overlap, overlap_width_ratio=overlap, verbose=0)
                 boxes, labels = extract_boxes(result.object_prediction_list)
                 draw_labeled_boxes(frame, boxes, labels)

@@ -1,6 +1,7 @@
 import json
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 import sahi_sliced_detection as sahi_script
@@ -116,3 +117,21 @@ def test_view_img_window_is_closed_when_the_run_fails(tmp_path, monkeypatch, fak
     with pytest.raises(RuntimeError):
         sahi_script.run("w.pt", src, "cpu", 64, 0.2, 0.3, view_img=True)
     assert closed == [True]
+
+
+def test_frames_reach_sahi_as_rgb(tmp_path, monkeypatch, fake_sahi):
+    """SAHI expects RGB arrays; the OpenCV frame (BGR) must be converted before slicing."""
+    seen = []
+    bgr = np.zeros((48, 64, 3), np.uint8)
+    bgr[..., 0] = 200  # pure blue in OpenCV's BGR order
+    monkeypatch.setattr(sahi_script.video, "iter_frames", lambda cap, start, count: iter([bgr.copy()]))
+
+    def sliced(frame, model, **kwargs):
+        seen.append(frame.copy())
+        return SimpleNamespace(object_prediction_list=[])
+
+    monkeypatch.setattr(sahi_script, "get_sliced_prediction", sliced)
+    src = write_clip(tmp_path / "in.mp4")
+    monkeypatch.chdir(tmp_path)
+    assert sahi_script.run("w.pt", src, "cpu", 64, 0.2, 0.3) == 1
+    assert seen[0][0, 0].tolist() == [0, 0, 200]  # blue sits in the last (B) channel of RGB
