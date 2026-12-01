@@ -75,3 +75,17 @@ def test_min_hits_delays_confirmation_after_the_first_frames():
         tracker.update(person(10 + frame))  # existing track, warm-up frames pass
     _, ids = tracker.update(Detections.concat([person(14), person(400)]))
     assert len(ids) == 1  # the new person at x=400 is not confirmed yet
+
+
+def test_degenerate_boxes_are_ignored_and_do_not_break_sort():
+    tracker = PersonTracker(min_hits=1)
+    zero_height = np.array([[50, 20, 90, 20, 0.9, 0]], dtype=np.float32)
+    inverted = np.array([[50, 20, 40, 80, 0.9, 0]], dtype=np.float32)
+    not_finite = np.array([[np.nan, 20, 90, 80, 0.9, 0]], dtype=np.float32)
+    bad = Detections(np.concatenate([zero_height, inverted, not_finite]), np.ones((3, 17, 3), dtype=np.float32))
+    with np.errstate(all="raise"):  # a division by zero inside SORT would raise here
+        kept, ids = tracker.update(Detections.concat([bad, person(10)]))
+    assert len(kept) == 1 and ids.tolist() == [1]
+    assert len(tracker.sort.trackers) == 1
+    kept, ids = tracker.update(bad)  # only invalid boxes: behaves like an empty frame
+    assert len(kept) == 0 and len(ids) == 0
