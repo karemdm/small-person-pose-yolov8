@@ -21,9 +21,9 @@ On a full high-resolution frame, far-away people shrink to a few pixels after th
 flowchart LR
     A["Frame"] --> B["Tiles<br/>(last row/column flush<br/>with the border)"]
     B --> C["YOLOv8-pose<br/>predict() per tile batch"]
-    C --> D["Per-person keypoint filter"]
-    D --> E["Shift to frame<br/>coordinates"]
-    E --> F["NMS merge<br/>(boxes + keypoints)"]
+    C --> E["Shift to frame<br/>coordinates"]
+    E --> D["Per-person keypoint filter"]
+    D --> F["NMS merge<br/>(boxes + keypoints)"]
     F --> G["Annotated video"]
 ```
 
@@ -161,6 +161,8 @@ Exit codes: 0 on success, 1 for an error reported on stderr (invalid value, unre
 | `--view-img` | off | show the frames in a window (press `q` to stop) | - | - | - | - | x |
 | `--save-img` | off | write the video to `ultralytics_results_with_pose/exp*/<name>.mp4` | - | - | - | - | x |
 | `--exist-ok` | off | reuse `exp` instead of creating `exp2`, `exp3`, ... | - | - | - | - | x |
+
+Accepted ranges (anything else is an error with exit code 1): `--window-size`, `--slice-size`, `--batch-size`, `--tile-batch`, `--det-imgsz` and `--crop-imgsz` must be greater than 0; `--max-frames` greater than 0; `--start-frame`, `--padding`, `--min-keypoints`, `--max-age` and `--min-hits` at least 0; `--conf`, `--iou`, `--merge-iou`, `--kpt-conf` and `--det-conf` between 0 and 1. A `--device` such as `cuda:3` is refused when that GPU does not exist.
 
 ## Stats (`--stats PATH`)
 
