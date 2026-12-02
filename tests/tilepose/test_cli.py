@@ -64,7 +64,7 @@ def test_run_main_exit_codes(capsys):
     ns = argparse.Namespace()
     assert cli.run_main(lambda a: None, ns) == 0
 
-    for error in (ValueError("bad"), VideoError("no video"), FileNotFoundError("gone")):
+    for error in (ValueError("bad"), VideoError("no video"), FileNotFoundError("gone"), PermissionError("denied")):
         assert cli.run_main(Raiser(error), ns) == 1
     assert "Error: bad" in capsys.readouterr().err
 

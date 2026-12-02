@@ -65,8 +65,13 @@ class PersonTracker:
             detections: Merged detections of the frame.
 
         Returns:
-            The detections that belong to a confirmed track and their track IDs.
+            The detections that belong to a confirmed track and their track IDs (boxes with no area or
+            non-finite coordinates are ignored).
         """
+        boxes = detections.boxes
+        # SORT divides by the box height and width, so boxes without area (or non-finite) must not reach it
+        valid = np.isfinite(boxes[:, :4]).all(axis=1) & (boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])
+        detections = detections.select(valid) if len(detections) else detections
         if len(detections) == 0:
             self.sort.update(np.empty((0, 5)))  # still age the tracks
             return detections, np.zeros(0, dtype=np.int64)

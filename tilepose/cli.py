@@ -122,12 +122,12 @@ def run_main(main: Callable[[argparse.Namespace], None], args: argparse.Namespac
         args: Parsed arguments.
 
     Returns:
-        0 on success, 1 on a user-facing error (bad value, unreadable video, ...).
+        0 on success, 1 on a user-facing error (bad value, unreadable video, file that cannot be read or written, ...).
     """
     try:
         validate_common(args)
         main(args)
-    except (ValueError, video.VideoError, FileNotFoundError) as error:
+    except (ValueError, video.VideoError, OSError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     return 0

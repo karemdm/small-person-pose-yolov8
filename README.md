@@ -21,9 +21,9 @@ On a full high-resolution frame, far-away people shrink to a few pixels after th
 flowchart LR
     A["Frame"] --> B["Tiles<br/>(last row/column flush<br/>with the border)"]
     B --> C["YOLOv8-pose<br/>predict() per tile batch"]
-    C --> D["Per-person keypoint filter"]
-    D --> E["Shift to frame<br/>coordinates"]
-    E --> F["NMS merge<br/>(boxes + keypoints)"]
+    C --> E["Shift to frame<br/>coordinates"]
+    E --> D["Per-person keypoint filter"]
+    D --> F["NMS merge<br/>(boxes + keypoints)"]
     F --> G["Annotated video"]
 ```
 
@@ -162,6 +162,8 @@ Exit codes: 0 on success, 1 for an error reported on stderr (invalid value, unre
 | `--save-img` | off | write the video to `ultralytics_results_with_pose/exp*/<name>.mp4` | - | - | - | - | x |
 | `--exist-ok` | off | reuse `exp` instead of creating `exp2`, `exp3`, ... | - | - | - | - | x |
 
+Accepted ranges (anything else is an error with exit code 1): `--window-size`, `--slice-size`, `--batch-size`, `--tile-batch`, `--det-imgsz` and `--crop-imgsz` must be greater than 0; `--max-frames` greater than 0; `--start-frame`, `--padding`, `--min-keypoints`, `--max-age` and `--min-hits` at least 0; `--conf`, `--iou`, `--merge-iou`, `--kpt-conf` and `--det-conf` between 0 and 1. A `--device` such as `cuda:3` is refused when that GPU does not exist.
+
 ## Stats (`--stats PATH`)
 
 With `--stats PATH` a script writes a JSON file when the run finishes (it is not written if the run stops with an error). The people counted are the ones drawn in the output video (with SORT, only the tracked ones).
@@ -201,7 +203,7 @@ People per frame on the Shinjuku sample (300 frames), from the `--stats` files i
 | Dynamic crop, `--crop-imgsz 128` | 25.5 / 42 | 0.9 | 25.5 | - |
 | Dynamic crop (defaults: detector 1280 px, crops 256 px) | 50.4 / 67 | 10.9 | 50.3 | [`shinjuku_dynamic_crop.mp4`](results/shinjuku_dynamic_crop.mp4) |
 | Dynamic crop, `--det-imgsz 1920 --det-conf 0.15` | 102.9 / 132 | 37.8 | 102.4 | [`shinjuku_dynamic_crop_det1920.mp4`](results/shinjuku_dynamic_crop_det1920.mp4) |
-| SAHI (boxes only, no keypoints) | 42.7 / 67 | 1.9 | - | - |
+| SAHI (boxes only, no keypoints) | 42.3 / 70 | 2.0 | - | - |
 
 What the numbers show:
 

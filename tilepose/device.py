@@ -16,7 +16,7 @@ def resolve_device(requested: str | None = "auto") -> str:
         ``"cpu"`` or ``"cuda:N"``.
 
     Raises:
-        ValueError: If the value is not recognised, or CUDA was requested but is not available.
+        ValueError: If the value is not recognised, or the requested CUDA device is not available.
     """
     value = "auto" if requested is None else str(requested).strip().lower()
     if value == "auto":
@@ -30,5 +30,7 @@ def resolve_device(requested: str | None = "auto") -> str:
     if value.startswith("cuda:") and value[5:].isdigit():
         if not torch.cuda.is_available():
             raise ValueError(f"device '{requested}' requested but CUDA is not available; use --device cpu")
+        if int(value[5:]) >= torch.cuda.device_count():
+            raise ValueError(f"device '{requested}' does not exist: {torch.cuda.device_count()} CUDA device(s) found")
         return value
     raise ValueError(f"unknown device '{requested}' (use auto, cpu, cuda or cuda:N)")
