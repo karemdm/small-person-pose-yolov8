@@ -203,7 +203,7 @@ People per frame on the Shinjuku sample (300 frames), from the `--stats` files i
 | Dynamic crop, `--crop-imgsz 128` | 25.5 / 42 | 0.9 | 25.5 | - |
 | Dynamic crop (defaults: detector 1280 px, crops 256 px) | 50.4 / 67 | 10.9 | 50.3 | [`shinjuku_dynamic_crop.mp4`](results/shinjuku_dynamic_crop.mp4) |
 | Dynamic crop, `--det-imgsz 1920 --det-conf 0.15` | 102.9 / 132 | 37.8 | 102.4 | [`shinjuku_dynamic_crop_det1920.mp4`](results/shinjuku_dynamic_crop_det1920.mp4) |
-| SAHI (boxes only, no keypoints) | 42.7 / 67 | 1.9 | - | - |
+| SAHI (boxes only, no keypoints) | 42.3 / 70 | 2.0 | - | - |
 
 What the numbers show:
 
